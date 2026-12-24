@@ -41,12 +41,22 @@
   let currentSoundId = null;  // id играющего трека — для подсветки в своём списке
   let listTimer = null;       // таймер повторных запросов getSounds
   let listEpoch = 0;          // поколение списка: гасит коллбэки старого виджета
+  let lastPlaylistUrl = '';   // адрес последнего загруженного источника — для home.js
 
   // ---------- служебные ----------
 
   function setStatus(text, kind) {
     els.status.textContent = text || '';
     els.status.className = 'status' + (kind ? ' status--' + kind : '');
+  }
+
+  // События для home.js (главный экран): смена трека и смена состояния воспроизведения.
+  function emitTrack(detail) {
+    document.dispatchEvent(new CustomEvent('xsound:track', { detail: detail }));
+  }
+
+  function emitPlaying(playing) {
+    document.dispatchEvent(new CustomEvent('xsound:playing', { detail: { playing: Boolean(playing) } }));
   }
 
   function fmtTime(ms) {
@@ -140,6 +150,7 @@
     els.play.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
     els.play.title = playing ? 'Пауза' : 'Играть';
     els.play.setAttribute('aria-label', els.play.title);
+    emitPlaying(playing);
   }
 
   function updateSeek(posMs) {
@@ -153,7 +164,13 @@
   function refreshCurrentSound() {
     if (!widget) return;
     widget.getCurrentSound((sound) => {
-      if (!sound) { resetTrackView(); currentSoundId = null; markCurrentRow(); return; }
+      if (!sound) {
+        resetTrackView();
+        currentSoundId = null;
+        markCurrentRow();
+        emitTrack(null);
+        return;
+      }
       lyricsTrackChanged(sound);
       durationMs = sound.duration || 0;
       currentSoundId = sound.id != null ? sound.id : null;
@@ -179,6 +196,15 @@
         els.cover.removeAttribute('src');
       }
       markCurrentRow();
+      emitTrack({
+        id: sound.id != null ? sound.id : null,
+        title: sound.title || '',
+        artist: (sound.user && sound.user.username) ? sound.user.username : '',
+        artwork: sound.artwork_url ? String(sound.artwork_url).replace('-large', '-t500x500') : '',
+        duration: sound.duration || 0,
+        permalink: sound.permalink_url || '',
+        playlistUrl: lastPlaylistUrl,
+      });
     });
   }
 
@@ -332,6 +358,7 @@
     setStatus('Загрузка…');
     setPlaying(false);
     resetTrackView();
+    lastPlaylistUrl = raw;
 
     try {
       await loadApiScript();
@@ -395,6 +422,35 @@
       if (widget) widget.setVolume(Number(els.volume.value));
     });
   }
+
+  // ---------- публичный API для home.js (главный экран) ----------
+
+  // Загрузить источник по ссылке — то же, что ввести адрес в панель и нажать «Загрузить».
+  function loadPlaylist(url) {
+    els.url.value = String(url || '').trim();
+    onLoadClicked();
+  }
+
+  // Заиграть трек по id, если он есть в списке виджета. autoplay — начать сразу.
+  // Возвращает true, если трек найден и переключение отправлено.
+  function playSoundById(id, autoplay) {
+    if (!widget || id == null) return false;
+    for (let i = 0; i < sounds.length; i++) {
+      const sound = sounds[i];
+      if (sound && sound.id === id) {
+        currentSoundId = id;
+        markCurrentRow();
+        widget.skip(i);
+        if (autoplay && !isPlaying) widget.play();
+        // Запасной вариант: если виджет не пришлёт событие, обновим состояние сами.
+        setTimeout(() => { if (widget) refreshCurrentSound(); }, 1200);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById };
 
   function init() {
     wireControls();
