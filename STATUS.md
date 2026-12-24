@@ -1,12 +1,33 @@
 # STATUS.md — XSOUND
 
-Дата: 2026-12-24. Два изменения по запросу: компактный виджет SoundCloud
-(высота 166 px, visual=false, цвет %23ff5500) и свой тёмный список треков
-под виджетом: клик по строке вызывает widget.skip(index), играющий трек
-подсвечивается акцентом #ff5500, названия подтягиваются повторными
-запросами widget.getSounds (текст — только через textContent).
+Дата: 2026-12-24. Обновление внешнего вида (tid): размытый артовый
+фон #bg, компактный виджет с инверсией и liquid glass для панели,
+поля ссылки, списка треков и контролов. Логика кнопок и id не менялись.
 
-## Готово
+## Готово (текущий заход — только внешний вид)
+
+- **index.html**: добавлен <div id="bg"> сразу после <body> (позади
+  всего); класс controls добавлен к строке контролов. Остальные id не
+  менялись.
+- **player.js**:
+  - widgetSrc(): добавлен show_artwork=false (color=#ff5500 уже был и
+    кодируется как %23ff5500).
+  - refreshCurrentSound(): при смене трека ставит artwork_url в #bg,
+    заменив -large на -t500x500. Логика контролов и события не менялись.
+- **style.css**:
+  - #bg: position:fixed; inset:-80px; z-index:-1; cover/center;
+    blur(60px) brightness(0.5); transition:background-image .6s.
+    У body фон убран (transparent) — размытый арт виден из-за контента.
+  - iframe виджета: filter:invert(0.92) hue-rotate(180deg);
+    opacity:0.85; border-radius:16px (у #widget-host фон прозрачный,
+    white-полей вокруг нет).
+  - Liquid glass (rgba(255,255,255,0.08) + backdrop-filter blur(24px)
+    saturate(160%) + border rgba(255,255,255,0.15) + box-shadow +
+    radius 20px) применён к полю ссылки, списку треков, панели
+    контролов (.row.controls) и кнопкам; hover/active кнопок переведены
+    на полупрозрачные варианты, акцентные кнопки — на rgba-оранжевый.
+
+## Готово (предыдущие заходы)
 
 - **index.html**: добавлен <div id="track-list"> сразу под #widget-host.
   Остальные id и разметка не менялись.

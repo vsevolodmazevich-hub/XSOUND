@@ -18,7 +18,7 @@ body {
   flex-direction: column;
   gap: 16px;
   padding: 24px;
-  background: var(--bg);
+  background: transparent; /* фон размытого арта — см. #bg */
   color: var(--text);
   font: 14px "Segoe UI", system-ui, sans-serif;
 }
@@ -37,14 +37,29 @@ h1 {
   align-items: center;
 }
 
-/* Поле ссылки */
+/* Размытый артовый фон позади всего */
+
+#bg {
+  position: fixed;
+  inset: -80px;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  filter: blur(60px) brightness(0.5);
+  transition: background-image .6s;
+}
+
+/* Liquid glass: общий рецепт для поля ссылки, списка треков,
+   панели контролов и кнопок */
 
 input[type="text"] {
   flex: 1;
   padding: 11px 14px;
-  background: var(--panel);
-  border: none;
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-radius: 20px;
   color: inherit;
   font: inherit;
 }
@@ -64,21 +79,22 @@ button {
   justify-content: center;
   gap: 8px;
   padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  background: var(--panel);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-radius: 20px;
   color: inherit;
   font: inherit;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 
-button:hover { background: #26262c; }
-button:active { background: #2e2e35; }
+button:hover { background: rgba(255, 255, 255, 0.14); }
+button:active { background: rgba(255, 255, 255, 0.18); }
 
 button.icon-btn {
   padding: 10px;
-  border-radius: 6px;
 }
 
 button svg {
@@ -88,14 +104,14 @@ button svg {
 
 #load-btn,
 #btn-play {
-  background: var(--accent);
+  background: rgba(255, 85, 0, 0.85);
   color: #0e0e11;
 }
 
 #load-btn:hover,
-#btn-play:hover { background: #ff6a1a; }
+#btn-play:hover { background: rgba(255, 106, 26, 0.9); }
 #load-btn:active,
-#btn-play:active { background: #e04b00; }
+#btn-play:active { background: rgba(224, 75, 0, 0.9); }
 
 /* Статус */
 
@@ -108,20 +124,34 @@ button svg {
 #status.status--err { color: #ff6b6b; }
 #status.status--ok { color: #66d18b; }
 
+/* Панель контролов — liquid glass */
+
+.row.controls {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-radius: 20px;
+  padding: 10px 14px;
+}
+
 /* Компактный виджет SoundCloud: фиксированная высота 166 px */
 
 #widget-host {
   flex: none;
   height: 166px;
   overflow: hidden;
-  background: var(--panel);
-  border-radius: 6px;
+  background: transparent;
+  border-radius: 16px;
 }
 
 #widget-host iframe {
   width: 100%;
   height: 100%;
   border: 0;
+  filter: invert(0.92) hue-rotate(180deg);
+  opacity: 0.85;
+  border-radius: 16px;
 }
 
 /* Название трека — крупно */
@@ -159,8 +189,11 @@ button svg {
   flex: 1;
   min-height: 120px;
   overflow-y: auto;
-  background: var(--panel);
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-radius: 20px;
   padding: 6px;
 }
 

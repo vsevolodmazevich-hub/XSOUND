@@ -26,6 +26,7 @@
     seek: $('seek'),
     time: $('time'),
     volume: $('volume'),
+    bg: $('bg'),
   };
 
   let widget = null;      // экземпляр SC.Widget
@@ -83,8 +84,9 @@
   function widgetSrc(pageUrl) {
     const params = new URLSearchParams({
       url: pageUrl,
-      color: '#ff5500',
+      color: '#ff5500', // в URL кодируется как %23ff5500
       auto_play: 'false',
+      show_artwork: 'false',
       show_comments: 'false',
       show_user: 'true',
       show_reposts: 'false',
@@ -121,6 +123,9 @@
       durationMs = sound.duration || 0;
       currentSoundId = sound.id != null ? sound.id : null;
       els.track.textContent = 'Сейчас играет: ' + (sound.title || sound.permalink_url || '');
+      if (sound.artwork_url) {
+        els.bg.style.backgroundImage = 'url("' + String(sound.artwork_url).replace('-large', '-t500x500') + '")';
+      }
       markCurrentRow();
     });
   }
