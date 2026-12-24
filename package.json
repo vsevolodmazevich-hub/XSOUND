@@ -1,0 +1,13 @@
+{
+  "name": "xsound",
+  "version": "0.1.0",
+  "description": "XSOUND — десктоп-плеер для плейлистов SoundCloud (Electron)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}
