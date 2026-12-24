@@ -18,6 +18,7 @@
     load: $('load-btn'),
     status: $('status'),
     host: $('widget-host'),
+    list: $('track-list'),
     track: $('track-info'),
     prev: $('btn-prev'),
     play: $('btn-play'),
@@ -31,6 +32,10 @@
   let durationMs = 0;     // длительность текущего трека
   let isPlaying = false;
   let scrubbing = false;  // пользователь тянет ползунок перемотки
+  let sounds = [];            // список треков виджета (widget.getSounds)
+  let currentSoundId = null;  // id играющего трека — для подсветки в своём списке
+  let listTimer = null;       // таймер повторных запросов getSounds
+  let listEpoch = 0;          // поколение списка: гасит коллбэки старого виджета
 
   // ---------- служебные ----------
 
@@ -91,9 +96,12 @@
 
   // ---------- состояние UI ----------
 
+  const ICON_PLAY = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  const ICON_PAUSE = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+
   function setPlaying(playing) {
     isPlaying = playing;
-    els.play.textContent = playing ? '⏸' : '▶';
+    els.play.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
     els.play.title = playing ? 'Пауза' : 'Играть';
     els.play.setAttribute('aria-label', els.play.title);
   }
@@ -109,10 +117,96 @@
   function refreshCurrentSound() {
     if (!widget) return;
     widget.getCurrentSound((sound) => {
-      if (!sound) { resetTrackView(); return; }
+      if (!sound) { resetTrackView(); currentSoundId = null; markCurrentRow(); return; }
       durationMs = sound.duration || 0;
+      currentSoundId = sound.id != null ? sound.id : null;
       els.track.textContent = 'Сейчас играет: ' + (sound.title || sound.permalink_url || '');
+      markCurrentRow();
     });
+  }
+
+  // ---------- свой список треков ----------
+
+  const LIST_POLL_MS = 400;   // период повторного запроса
+  const LIST_POLL_MAX = 30;   // максимум попыток, пока названия не придут
+
+  function stopListPolling() {
+    if (listTimer) { clearInterval(listTimer); listTimer = null; }
+  }
+
+  // Подсветка играющего трека: сверяем id со списком.
+  function markCurrentRow() {
+    const rows = els.list.children;
+    for (let i = 0; i < rows.length; i++) {
+      const sound = sounds[i];
+      const isCurrent = Boolean(sound) && currentSoundId != null && sound.id === currentSoundId;
+      rows[i].classList.toggle('track-row--current', isCurrent);
+    }
+  }
+
+  function renderTrackList() {
+    els.list.replaceChildren();
+    if (!sounds.length) {
+      const hint = document.createElement('div');
+      hint.className = 'track-row track-row--empty';
+      hint.textContent = 'Загрузка списка треков…';
+      els.list.appendChild(hint);
+      return;
+    }
+    sounds.forEach((sound, index) => {
+      const row = document.createElement('div');
+      row.className = 'track-row';
+      row.tabIndex = 0;
+      row.title = sound.title || sound.permalink_url || '';
+      const label = document.createElement('span');
+      label.textContent = sound.title || sound.permalink_url || 'Без названия';
+      row.appendChild(label);
+      row.addEventListener('click', () => selectTrack(index));
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectTrack(index); }
+      });
+      els.list.appendChild(row);
+    });
+    markCurrentRow();
+  }
+
+  function selectTrack(index) {
+    if (!widget) return;
+    const sound = sounds[index];
+    if (sound && sound.id != null) {
+      currentSoundId = sound.id; // подсветка сразу, не дожидаясь событий виджета
+      markCurrentRow();
+    }
+    widget.skip(index);
+  }
+
+  // Названия приходят не сразу: повторяем getSounds, пока список не заполнится.
+  function pollSounds(epoch) {
+    if (epoch !== listEpoch || !widget) { stopListPolling(); return; }
+    widget.getSounds((list) => {
+      if (epoch !== listEpoch || !widget) return;
+      if (Array.isArray(list) && list.length) {
+        sounds = list;
+        renderTrackList();
+        if (list.every((s) => s && s.title)) stopListPolling();
+      }
+    });
+  }
+
+  function startListPolling() {
+    stopListPolling();
+    const epoch = ++listEpoch;
+    sounds = [];
+    currentSoundId = null;
+    renderTrackList();
+    let attempts = 0;
+    const tick = () => {
+      attempts++;
+      pollSounds(epoch);
+      if (attempts >= LIST_POLL_MAX) stopListPolling();
+    };
+    tick();
+    listTimer = setInterval(tick, LIST_POLL_MS);
   }
 
   // ---------- события виджета ----------
@@ -120,7 +214,7 @@
   function bindEvents(w) {
     const E = window.SC.Widget.Events;
     w.bind(E.READY, onReady);
-    w.bind(E.PLAY, () => setPlaying(true));
+    w.bind(E.PLAY, () => { setPlaying(true); refreshCurrentSound(); });
     w.bind(E.PAUSE, () => setPlaying(false));
     w.bind(E.FINISH, refreshCurrentSound); // виджет сам переходит к следующему треку
     if (E.SEEK !== undefined) {
@@ -139,16 +233,20 @@
     setStatus('Виджет загружен. Вставьте ссылку и нажмите «Загрузить».', 'ok');
     widget.setVolume(Number(els.volume.value));
     refreshCurrentSound();
+    startListPolling();
   }
 
   // ---------- загрузка плейлиста ----------
 
   function mountWidget(src) {
     els.host.replaceChildren(); // пересоздаём iframe — виджет перезагрузится
+    sounds = [];
+    currentSoundId = null;
+    renderTrackList();
     const iframe = document.createElement('iframe');
     iframe.title = 'SoundCloud widget';
     iframe.width = '100%';
-    iframe.height = '400';
+    iframe.height = '166';
     iframe.scrolling = 'no';
     iframe.frameBorder = 'no';
     iframe.allow = 'autoplay';
