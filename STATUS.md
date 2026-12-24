@@ -1,5 +1,52 @@
 # STATUS.md — XSOUND
 
+## Готово (текущий заход — темы оформления и акцентные цвета из обложки)
+
+- **settings.js** (новый файл): темы и акцентные цвета.
+  - Темы: «Обложка» (cover — исходный вид), «Чёрная» (black),
+    «Светлая» (light), «Неон» (neon). Выбор сохраняется в localStorage
+    (ключ xsound.theme) и применяется при старте через body[data-theme].
+  - Переключатель «Цвета из обложки» (ключ xsound.artColors, по умолчанию
+    включён): при каждом событии xsound:track artwork грузится в скрытое
+    изображение с crossOrigin="anonymous", уменьшается на canvas до 32x32,
+    отбираются два самых заметных насыщенных цвета (квантование по
+    5 бит на канал, подсчёт частоты; второй — с расхождением оттенка
+    >= 30°). Результаты ставятся инлайном на :root в переменные
+    --accent/--accent-rgb/--accent-2/--on-accent; они окращивают кнопки,
+    ползунки (accent-color), текущий трек и строку караоке.
+  - Слишком тёмные цвета (l < 0.22) осветляются до l=0.45; в «Светлой»
+    теме слишком светлые (l > 0.72) затемняются до l=0.42. При смене
+    темы коррекция пересчитывается.
+  - --on-accent (цвет значков на акцентных кнопках) — чёрный или белый
+    по яркости фона (luminance > 0.55).
+  - Фолбэк #ff5500: переключатель выключен, обложки нет, обложка
+    чёрно-белая (насыщенных нет) или canvas/CORS выдал ошибку —
+    инлайновые переменные снимаются, работают значения темы из style.css.
+  - Кнопка-шестерёнка (#settings-btn, справа внизу) открывает модальное
+    окно настроек (#settings-modal): четыре кнопки тем и переключатель
+    «Цвета из обложки». Закрытие: Esc (с capture и
+    stopImmediatePropagation, чтобы не закрывать заодно #drawer), крестик,
+    клик по затемнению. Id и логика существующих кнопок не менялись.
+- **index.html**: добавлены #settings-btn (шестерёнка, glass-btn) и
+  модалка #settings-modal (.theme-btn x4 с data-theme-value, #settings-close,
+  #art-colors-toggle в switch-разметке); подключён <script src="settings.js">.
+- **style.css**: все цвета вынесены в CSS-переменные — :root получил
+  --page-bg/--accent-rgb/--accent-2/--on-accent/--glass-hover/--glass-active/
+  --drawer-bg; добавлены блоки body[data-theme="black|light|neon"] (в этих
+  темах размытый артовый фон #bg скрыт, у «Обложки» — как было).
+  #load-btn/#btn-play и .track-row--current теперь var(--accent)/var(--on-accent)
+  (hover/active через filter: brightness), .ly-line--current — var(--accent),
+  hover/active кнопок — --glass-hover/--glass-active, #drawer и #home-screen —
+  --drawer-bg. Добавлены стили шестерёнки, модалки, кнопок тем, switch и
+  глобальный переход цветов 0.4s ease.
+- **lyrics.js**: одна строка — градиент активной строки караоке теперь
+  rgba(var(--accent-rgb, 255, 85, 0), 0.55) вместо жёстко заданного оранжевого.
+- **home.css**: оранжевые rgba(255,85,0,...) в градиентах #home-screen,
+  .home-card-ph и focus-ring заменены на rgba(var(--accent-rgb, ...));
+  подложка #home-screen — var(--drawer-bg).
+- **main.js**: проверен — MIME_TYPES содержит '.js', settings.js отдаётся
+  сервером без изменений.
+
 ## Готово (текущий заход — главный экран: home.js + home.css)
 
 - **home.js** (новый файл): главный экран поверх раскладки #stage.

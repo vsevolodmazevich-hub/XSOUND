@@ -3,14 +3,76 @@
 :root {
   color-scheme: dark;
   --bg: #0e0e11;
+  --page-bg: transparent; /* у темы «Обложка» фон — размытая обложка (#bg) */
   --panel: #1a1a1f;
   --text: #f2f2f5;
   --muted: #8a8a94;
   --accent: #ff5500;
+  --accent-rgb: 255, 85, 0;
+  --accent-2: #ff5500;
+  --on-accent: #0e0e11; /* цвет значков/текста на акцентной кнопке */
   --glass: rgba(255, 255, 255, 0.08);
   --glass-border: rgba(255, 255, 255, 0.15);
+  --glass-hover: rgba(255, 255, 255, 0.14);
+  --glass-active: rgba(255, 255, 255, 0.18);
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  --drawer-bg: rgba(20, 20, 26, 0.72);
 }
+
+/* Тема «Чёрная» */
+body[data-theme="black"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --page-bg: #000000;
+  --panel: #050506;
+  --text: #ffffff;
+  --muted: #9a9aa4;
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-hover: rgba(255, 255, 255, 0.1);
+  --glass-active: rgba(255, 255, 255, 0.15);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --drawer-bg: rgba(0, 0, 0, 0.82);
+}
+
+/* Тема «Светлая» */
+body[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f4f7;
+  --page-bg: #f4f4f7;
+  --panel: #ffffff;
+  --text: #17171c;
+  --muted: #6a6a75;
+  --glass: rgba(0, 0, 0, 0.05);
+  --glass-border: rgba(0, 0, 0, 0.12);
+  --glass-hover: rgba(0, 0, 0, 0.09);
+  --glass-active: rgba(0, 0, 0, 0.13);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  --drawer-bg: rgba(244, 244, 247, 0.88);
+}
+
+/* Тема «Неон» */
+body[data-theme="neon"] {
+  color-scheme: dark;
+  --bg: #0a0018;
+  --page-bg: #0a0018;
+  --panel: #160033;
+  --text: #e9e2ff;
+  --muted: #9d8cc8;
+  --accent: #ff2ee6;
+  --accent-rgb: 255, 46, 230;
+  --accent-2: #00ffd5;
+  --on-accent: #10001a;
+  --glass: rgba(160, 80, 255, 0.1);
+  --glass-border: rgba(255, 46, 230, 0.3);
+  --glass-hover: rgba(160, 80, 255, 0.18);
+  --glass-active: rgba(160, 80, 255, 0.26);
+  --glass-shadow: 0 8px 32px rgba(120, 0, 200, 0.35);
+  --drawer-bg: rgba(14, 0, 36, 0.85);
+}
+
+/* В темах, кроме «Обложка», размытый артовый фон не показываем. */
+body[data-theme] #bg { display: none; }
 
 * { box-sizing: border-box; }
 
@@ -18,9 +80,10 @@ body {
   margin: 0;
   height: 100vh;
   overflow: hidden;
-  background: transparent; /* фон размытого арта — см. #bg */
+  background: var(--page-bg); /* у темы «Обложка» — transparent, виден размытый арт #bg */
   color: var(--text);
   font: 14px "Segoe UI", system-ui, sans-serif;
+  transition: background-color 0.4s ease, color 0.4s ease;
 }
 
 /* Размытый артовый фон позади всего */
@@ -173,23 +236,27 @@ button {
   transition: background 0.15s, color 0.15s;
 }
 
-button:hover { background: rgba(255, 255, 255, 0.14); }
-button:active { background: rgba(255, 255, 255, 0.18); }
+button:hover { background: var(--glass-hover); }
+button:active { background: var(--glass-active); }
 
 button.icon-btn { padding: 10px; }
 
 button svg { display: block; fill: currentColor; }
 
+/* Акцентные кнопки: цвет задаётся переменными --accent/--on-accent
+   (settings.js может подменить их цветами обложки). */
+
 #load-btn,
 #btn-play {
-  background: rgba(255, 85, 0, 0.85);
-  color: #0e0e11;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
 }
 
 #load-btn:hover,
-#btn-play:hover { background: rgba(255, 106, 26, 0.9); }
+#btn-play:hover { background: var(--accent); filter: brightness(1.12); }
 #load-btn:active,
-#btn-play:active { background: rgba(224, 75, 0, 0.9); }
+#btn-play:active { background: var(--accent); filter: brightness(0.9); }
 
 /* Виджет SoundCloud скрыт за экраном (не display:none): виджет
    продолжает работать, но места на экране не занимает. */
@@ -273,7 +340,7 @@ input[type="text"]:focus {
   flex-direction: column;
   gap: 14px;
   padding: 24px;
-  background: rgba(20, 20, 26, 0.72);
+  background: var(--drawer-bg);
   backdrop-filter: blur(28px) saturate(160%);
   border-right: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
@@ -321,14 +388,14 @@ body.drawer-open #drawer { transform: translateX(0); }
   text-overflow: ellipsis;
 }
 
-.track-row:hover { background: rgba(255, 255, 255, 0.08); }
+.track-row:hover { background: var(--glass-hover); }
 
 .track-row--current {
   background: var(--accent);
-  color: #0e0e11;
+  color: var(--on-accent);
 }
 
-.track-row--current:hover { background: #ff6a1a; }
+.track-row--current:hover { background: var(--accent); filter: brightness(1.1); }
 
 .track-row--empty {
   color: var(--muted);
@@ -354,7 +421,7 @@ body.drawer-open #drawer { transform: translateX(0); }
 
 .ly-line--current {
   opacity: 1;
-  color: #fff;
+  color: var(--accent);
 }
 
 /* Нет текста: скрываем правую колонку, левый блок —
@@ -390,4 +457,156 @@ body.no-lyrics .row.controls { flex-wrap: wrap; justify-content: center; }
   padding: 24px;
   white-space: pre-wrap;
   line-height: 1.6;
+}
+
+/* ---------- Кнопка-шестерёнка и окно настроек ---------- */
+
+#settings-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 30;
+  padding: 10px;
+}
+
+#settings-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+#settings-modal.open { display: flex; }
+
+.settings-panel {
+  width: min(420px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  background: var(--drawer-bg);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+  color: var(--text);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+
+.settings-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.settings-section--row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-themes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.theme-btn {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease;
+}
+
+.theme-btn:hover { background: var(--glass-hover); }
+
+.theme-btn--active,
+.theme-btn--active:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Переключатель «Цвета из обложки» */
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 26px;
+  flex: none;
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  transition: background 0.4s ease, border-color 0.4s ease;
+  pointer-events: none;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.2s ease, background 0.4s ease;
+}
+
+.switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .switch-track .switch-thumb { transform: translateX(20px); background: var(--on-accent); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Плавный переход цветов при смене темы/акцента (0.4s). */
+
+body,
+button,
+input[type="text"],
+.row.controls,
+#drawer,
+#track-list,
+.track-row,
+#lyrics,
+#cover-wrap,
+#mini-panel,
+.settings-panel {
+  transition:
+    background-color 0.4s ease,
+    background 0.4s ease,
+    color 0.4s ease,
+    border-color 0.4s ease,
+    box-shadow 0.4s ease;
 }

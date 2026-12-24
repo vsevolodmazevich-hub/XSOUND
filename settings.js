@@ -1,0 +1,297 @@
+// settings.js — XSOUND: темы оформления и акцентные цвета из обложки.
+//
+// Теммы (сохраняются в localStorage xsound.theme):
+//   cover  — «Обложка» (исходный тёмный вид, как было раньше),
+//   black  — «Чёрная»,
+//   light  — «Светлая»,
+//   neon   — «Неон».
+// Все цвета тем — CSS-переменные в style.css (body[data-theme="..."]).
+//
+// Переключатель «Цвета из обложки» (xsound.artColors, по умолчанию включён):
+// при смене трека (событие xsound:track от player.js) artwork грузится в
+// скрытое изображение с crossOrigin="anonymous", уменьшается на canvas до
+// 32x32, из пикселей отбираются два самых заметных насыщенных цвета, они
+// ставятся в переменные акцента (--accent/--accent-rgb/--accent-2/--on-accent).
+// Если переключатель выключен, обложки нет, обложка чёрно-белая или canvas
+// выдал ошибку — акцент темы #ff5500 (CSS-значения по умолчанию).
+
+(function () {
+  'use strict';
+
+  const THEME_KEY = 'xsound.theme';
+  const ART_KEY = 'xsound.artColors';
+  const FALLBACK_ACCENT = '#ff5500';
+  const FALLBACK_RGB = '255, 85, 0';
+  const THEMES = ['cover', 'black', 'light', 'neon'];
+
+  const root = document.documentElement;
+
+  let theme = loadTheme();
+  let artColorsOn = loadArtColors();
+  let lastArtwork = '';       // artwork последнего трека — для повторного применения
+  let lastColors = null;      // [{h,s,l}, {h,s,l}] — последние найденные цвета
+  let extractEpoch = 0;       // гасит результаты extraction для старых треков
+  let hiddenImg = null;       // скрытое изображение, на котором грузим artwork
+
+  function loadTheme() {
+    try {
+      const t = localStorage.getItem(THEME_KEY);
+      return THEMES.indexOf(t) !== -1 ? t : 'cover';
+    } catch (_) { return 'cover'; }
+  }
+
+  function loadArtColors() {
+    try { return localStorage.getItem(ART_KEY) !== '0'; } catch (_) { return true; }
+  }
+
+  function save(key, value) {
+    try { localStorage.setItem(key, value); } catch (_) { /* приватный режим — не сохраняем */ }
+  }
+
+  // ---------- цвета ----------
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) return { h: 0, s: 0, l: l };
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0));
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return { h: h * 60, s: s, l: l };
+  }
+
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return {
+      r: Math.round((r + m) * 255),
+      g: Math.round((g + m) * 255),
+      b: Math.round((b + m) * 255),
+    };
+  }
+
+  function luminance(r, g, b) {
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+
+  // Слишком тёмные цвета осветляем; в «Светлой» теме слишком светлые — затемняем.
+  function adjustForTheme(hsl, themeName) {
+    const out = { h: hsl.h, s: hsl.s, l: hsl.l };
+    if (out.l < 0.22) out.l = 0.45; // слишком тёмный — осветлить
+    if (themeName === 'light' && out.l > 0.72) out.l = 0.42;
+    return out;
+  }
+
+  function hueDist(a, b) {
+    const d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  }
+
+  // Из 32x32 canvas-кадра: два самых заметных насыщенных цвета (по частоте
+  // пикселей). Чёрно-белая обложка (насыщенных нет) → null.
+  function pickColors(data) {
+    const buckets = new Map(); // ключ из квантованных rgb → {count, hsl}
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue; // прозрачные пиксели пропускаем
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const hsl = rgbToHsl(r, g, b);
+      if (hsl.s < 0.35) continue; // только насыщенные
+      const key = ((r >> 5) << 10) | ((g >> 5) << 5) | (b >> 5);
+      const entry = buckets.get(key);
+      if (entry) entry.count++;
+      else buckets.set(key, { count: 1, hsl: hsl });
+    }
+    if (!buckets.size) return null; // чёрно-белая обложка
+    const sorted = Array.from(buckets.values()).sort((a, b) => b.count - a.count);
+    const primary = sorted[0].hsl;
+    // Второй цвет ищем среди остальных с заметным расхождением оттенка.
+    let secondary = null;
+    for (let i = 1; i < sorted.length; i++) {
+      const h = sorted[i].hsl;
+      if (hueDist(h.h, primary.h) >= 30) { secondary = h; break; }
+    }
+    if (!secondary) secondary = primary; // палитра однообразная — повторим акцент
+    return [primary, secondary];
+  }
+
+  // Ставит акцентные переменные на :root. colors === null → сброс к
+  // значениям темы (#ff5500 задаётся в style.css).
+  function applyAccentVars(colors) {
+    if (!colors) {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-rgb');
+      root.style.removeProperty('--accent-2');
+      root.style.removeProperty('--on-accent');
+      return;
+    }
+    const [c1, c2] = colors;
+    const adj1 = adjustForTheme(c1, theme);
+    const adj2 = adjustForTheme(c2, theme);
+    const rgb1 = hslToRgb(adj1.h, adj1.s, adj1.l);
+    const rgb2 = hslToRgb(adj2.h, adj2.s, adj2.l);
+    const hex = (c) => '#' + [c.r, c.g, c.b]
+      .map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+    root.style.setProperty('--accent', hex(rgb1));
+    root.style.setProperty('--accent-rgb', rgb1.r + ', ' + rgb1.g + ', ' + rgb1.b);
+    root.style.setProperty('--accent-2', hex(rgb2));
+    // Цвет значков на акцентной кнопке — чёрный или белый по яркости фона.
+    root.style.setProperty('--on-accent', luminance(rgb1.r, rgb1.g, rgb1.b) > 0.55 ? '#101014' : '#ffffff');
+  }
+
+  function setAccentFromArtwork(url) {
+    const epoch = ++extractEpoch;
+    if (!artColorsOn || !url) { applyAccentVars(null); return; }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    hiddenImg = img; // держим ссылку, пока идёт загрузка
+    img.onload = function () {
+      if (epoch !== extractEpoch) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 32;
+        canvas.height = 32;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 32, 32);
+        const colors = pickColors(ctx.getImageData(0, 0, 32, 32).data);
+        lastColors = colors; // null, если обложка чёрно-белая
+        applyAccentVars(colors);
+      } catch (_) {
+        // canvas выдал ошибку (tainted и т.п.) — акцент темы.
+        lastColors = null;
+        applyAccentVars(null);
+      }
+    };
+    img.onerror = function () {
+      if (epoch !== extractEpoch) return;
+      lastColors = null;
+      applyAccentVars(null);
+    };
+    img.src = url;
+  }
+
+  // ---------- темы ----------
+
+  function applyTheme(name) {
+    theme = THEMES.indexOf(name) !== -1 ? name : 'cover';
+    if (theme === 'cover') document.body.removeAttribute('data-theme');
+    else document.body.setAttribute('data-theme', theme);
+    save(THEME_KEY, theme);
+    syncThemeButtons();
+    // Коррекция светлоты акцента зависит от темы — пересчитываем.
+    if (lastColors) applyAccentVars(lastColors);
+  }
+
+  function syncThemeButtons() {
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      const active = btn.getAttribute('data-theme-value') === theme;
+      btn.classList.toggle('theme-btn--active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  // ---------- окно настроек ----------
+
+  function isSettingsOpen() {
+    const modal = document.getElementById('settings-modal');
+    return Boolean(modal && modal.classList.contains('open'));
+  }
+
+  function openSettings() {
+    const modal = document.getElementById('settings-modal');
+    if (!modal) return;
+    modal.classList.add('open');
+    modal.removeAttribute('aria-hidden');
+    syncThemeButtons();
+    const toggle = document.getElementById('art-colors-toggle');
+    if (toggle) toggle.checked = artColorsOn;
+    const closeBtn = document.getElementById('settings-close');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeSettings() {
+    const modal = document.getElementById('settings-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  function setArtColors(on) {
+    artColorsOn = Boolean(on);
+    save(ART_KEY, artColorsOn ? '1' : '0');
+    if (artColorsOn) {
+      setAccentFromArtwork(lastArtwork);
+    } else {
+      extractEpoch++;
+      lastColors = null;
+      applyAccentVars(null);
+    }
+  }
+
+  function wire() {
+    const gear = document.getElementById('settings-btn');
+    const modal = document.getElementById('settings-modal');
+    const closeBtn = document.getElementById('settings-close');
+    const toggle = document.getElementById('art-colors-toggle');
+
+    if (gear) gear.addEventListener('click', function () {
+      if (isSettingsOpen()) closeSettings(); else openSettings();
+    });
+    if (closeBtn) closeBtn.addEventListener('click', closeSettings);
+    if (modal) modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeSettings(); // клик по затемнению
+    });
+
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', function () {
+        applyTheme(btn.getAttribute('data-theme-value'));
+      });
+    });
+
+    if (toggle) toggle.addEventListener('change', function () {
+      setArtColors(toggle.checked);
+    });
+
+    // Esc закрывает настройки; если они открыты, гасим и оставшийся Escape,
+    // чтобы не закрывать заодно выдвижную панель плейлиста.
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && isSettingsOpen()) {
+        e.stopImmediatePropagation();
+        closeSettings();
+      }
+    }, true);
+
+    // Смена трека от player.js: обновляем акцент из новой обложки.
+    document.addEventListener('xsound:track', function (e) {
+      const d = e.detail;
+      lastArtwork = (d && d.artwork) ? d.artwork : '';
+      setAccentFromArtwork(lastArtwork);
+    });
+  }
+
+  function init() {
+    if (theme !== 'cover') document.body.setAttribute('data-theme', theme);
+    wire();
+    syncThemeButtons();
+    const toggle = document.getElementById('art-colors-toggle');
+    if (toggle) toggle.checked = artColorsOn;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

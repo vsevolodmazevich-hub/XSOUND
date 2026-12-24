@@ -114,7 +114,7 @@
       const end = (idx + 1 < lines.length) ? lines[idx + 1].t : start + 4000;
       const span = Math.max(1, end - start);
       const p = Math.min(1, Math.max(0, (eff - start) / span));
-      el.style.background = 'linear-gradient(90deg, rgba(255, 85, 0, 0.55) ' +
+      el.style.background = 'linear-gradient(90deg, rgba(var(--accent-rgb, 255, 85, 0), 0.55) ' +
         (p * 100).toFixed(1) + '%, rgba(255, 255, 255, 0.04) ' + (p * 100).toFixed(1) + '%)';
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
