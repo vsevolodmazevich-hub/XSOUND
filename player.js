@@ -61,10 +61,13 @@
   }
 
   // lyrics.js: поиск текста нового трека (текст ищется по автору и названию).
+  // trackId = id из getCurrentSound: lyrics.js ищет текст ОДИН раз на трек и
+  // игнорирует повторные вызовы для того же id (PLAY, READY, skip, таймер).
   function lyricsTrackChanged(sound) {
     if (!window.Lyrics) return;
     window.Lyrics.setSeek((posMs) => { if (widget) widget.seekTo(Math.round(posMs)); });
     window.Lyrics.handleTrack({
+      trackId: sound && sound.id != null ? sound.id : null,
       artist: (sound.user && sound.user.username) ? sound.user.username : '',
       title: sound.title || '',
       durationMs: sound.duration || 0,

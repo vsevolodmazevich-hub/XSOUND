@@ -1,12 +1,15 @@
 // lyrics.js — XSOUND: текст трека из lrclib.net.
 //
-// При смене трека player.js зовёт Lyrics.handleTrack({artist, title, durationMs}).
+// При смене трека player.js зовёт Lyrics.handleTrack({trackId, artist, title, durationMs}).
+// Поиск текста выполняется ОДИН раз на трек: handleTrack запоминает trackId
+// (id из widget.getCurrentSound) и игнорирует повторные вызовы для того же id,
+// пока трек не сменится. Найденный текст не убирается до смены трека.
 // Ищем синхронизированный текст: https://lrclib.net/api/search?q=<автор> <название>,
 // из результатов берём syncedLyrics с ближайшей к треку длительностью.
 // LRC разбирается в строки; активная строка заливается слева направо по
 // PLAY_PROGRESS, клик по строке перематывает трек. Если текста нет —
 // body получает класс no-lyrics (раскладку
-// и содержимое меняет style.css). Ответы устаревших запросов игнорируются.
+// и содержимое меняет style.css). Ответы для другого трека игнорируются.
 
 (function () {
   'use strict';
@@ -14,6 +17,7 @@
   const lyricsEl = document.getElementById('lyrics');
 
   let epoch = 0;        // поколение запроса: гасит ответы для уже переключённого трека
+  let currentTrackId = null; // id трека, для которого уже ищем текст: поиск один раз на трек
   let lines = [];       // [{ t: мс, text, el }] — отсортированы по времени
   let activeIndex = -1;
   let lastPosMs = 0;    // последняя позиция из PLAY_PROGRESS
@@ -128,6 +132,11 @@
   // ---------- публичный API (вызывает player.js) ----------
 
   function handleTrack(info) {
+    const trackId = info && info.trackId != null ? String(info.trackId) : null;
+    // Текст ищем один раз на трек: повторные вызовы для того же id (PLAY,
+    // READY, skip, запасной таймер) ничего не делают — найденный текст не трогаем.
+    if (trackId !== null && trackId === currentTrackId) return;
+    currentTrackId = trackId;
     const myEpoch = ++epoch; // ответ для уже переключённого трека будет проигнорирован
     lines = [];
     activeIndex = -1;
@@ -163,6 +172,7 @@
 
   function reset() {
     epoch++;
+    currentTrackId = null; // новая загрузка — следующий трек ищем заново
     resetState();
   }
 
