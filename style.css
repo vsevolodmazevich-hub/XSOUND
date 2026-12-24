@@ -1,4 +1,8 @@
-/* style.css — XSOUND: две колонки, стеклянные панели, акцент #ff5500. */
+/* style.css — XSOUND: две колонки, стеклянные панели, акцент #ff5500.
+   Режим с текстом (на body нет no-lyrics): обложка слева, текст справа,
+   контролы панелью во всю ширину внизу; кнопки #drawer-toggle и
+   #settings-btn живут внутри этой панели справа. Режим без текста
+   (body.no-lyrics) сохранён как раньше. */
 
 :root {
   color-scheme: dark;
@@ -122,6 +126,7 @@ body {
 #left {
   flex: 0 0 40%;
   min-width: 0;
+  min-height: 0; /* обложка сжимается вместе с окном, а не растягивает его */
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -133,6 +138,7 @@ body {
   position: relative;
   width: 100%;
   aspect-ratio: 1;
+  min-height: 0; /* сжимается вместе с высотой окна */
   border-radius: 24px;
   overflow: hidden;
   background: var(--glass);
@@ -202,7 +208,7 @@ body {
 
 #sc-link a:hover { text-decoration: underline; }
 
-/* Панель контролов — liquid glass */
+/* Панель контролов — liquid glass, во всю ширину внизу */
 
 .row.controls {
   background: var(--glass);
@@ -211,6 +217,44 @@ body {
   box-shadow: var(--glass-shadow);
   border-radius: 20px;
   padding: 10px 14px;
+}
+
+/* Режим с текстом: панель контролов растягивается на всю ширину окна
+   внизу, отступы 16px по краям. #stage остаётся строкой колонок —
+   колонка контролов — фиксированная полоса (grid-area: controls). */
+
+body:not(.no-lyrics) #stage {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  grid-template-rows: 1fr auto;
+  grid-template-areas:
+    "left lyrics"
+    "controls controls";
+  gap: 16px;
+  padding: 16px;
+}
+
+body:not(.no-lyrics) #left {
+  grid-area: left;
+  min-height: 0;
+  overflow: hidden; /* обложка сжимается вместе с окном, выноса нет */
+}
+
+body:not(.no-lyrics) #lyrics {
+  grid-area: lyrics;
+  min-height: 0;
+  scrollbar-width: none; /* прокрутка колесом есть, полосы нет */
+}
+
+body:not(.no-lyrics) #lyrics::-webkit-scrollbar {
+  display: none;
+}
+
+body:not(.no-lyrics) .row.controls {
+  grid-area: controls;
+  width: 100%;
+  flex: none;
+  flex-wrap: nowrap; /* на всю ширину окна перенос не нужен */
 }
 
 .row {
@@ -357,12 +401,31 @@ body.drawer-open #drawer { transform: translateX(0); }
   letter-spacing: 8px;
 }
 
-#drawer-toggle {
+/* Режим без текста: кнопки как раньше — fixed в углах экрана,
+   вне потока, поэтому в панели контролов не участвуют. */
+
+body.no-lyrics #drawer-toggle {
   position: fixed;
   top: 24px;
   right: 24px;
   z-index: 30;
-  padding: 10px;
+}
+
+body.no-lyrics #settings-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 30;
+}
+
+/* Режим с текстом: #drawer-toggle/#settings-btn лежат внутри
+   .row.controls (см. index.html) — прижаты к правому краю панели
+   через margin-left:auto; position:fixed/absolute им не нужен. */
+
+body:not(.no-lyrics) .row.controls #drawer-toggle,
+body:not(.no-lyrics) .row.controls #settings-btn {
+  margin-left: auto;
+  flex: none;
 }
 
 /* Свой список треков (внутри #drawer) */
@@ -440,6 +503,7 @@ body.no-lyrics #cover-wrap {
   width: min(55vh, 90%);
   max-width: 55vh;
   flex: none;
+  min-height: 0;
 }
 
 body.no-lyrics #track-info { max-width: 80vw; }
@@ -449,6 +513,7 @@ body.no-lyrics .row.controls { flex-wrap: wrap; justify-content: center; }
   flex: 1;
   min-width: 0;
   overflow-y: auto;
+  scrollbar-width: none; /* Firefox: прокрутка есть, полоса скрыта */
   background: var(--glass);
   backdrop-filter: blur(24px) saturate(160%);
   border: 1px solid var(--glass-border);
@@ -459,15 +524,15 @@ body.no-lyrics .row.controls { flex-wrap: wrap; justify-content: center; }
   line-height: 1.6;
 }
 
+/* Скрытая полоса прокрутки: прокрутка колесом и автопрокрутка работают */
+
+#lyrics::-webkit-scrollbar {
+  display: none;
+}
+
 /* ---------- Кнопка-шестерёнка и окно настроек ---------- */
 
-#settings-btn {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 30;
-  padding: 10px;
-}
+/* #settings-btn перенесён в панель контролов (см. выше) */
 
 #settings-modal {
   position: fixed;
