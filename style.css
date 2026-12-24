@@ -123,6 +123,22 @@ body {
   text-overflow: ellipsis;
 }
 
+#sc-link {
+  min-height: 20px;
+  margin-top: -6px;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#sc-link a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+#sc-link a:hover { text-decoration: underline; }
+
 /* Панель контролов — liquid glass */
 
 .row.controls {
@@ -175,14 +191,16 @@ button svg { display: block; fill: currentColor; }
 #load-btn:active,
 #btn-play:active { background: rgba(224, 75, 0, 0.9); }
 
-/* Компактный виджет SoundCloud: фиксированная высота 166 px */
+/* Виджет SoundCloud скрыт за экраном (не display:none): виджет
+   продолжает работать, но места на экране не занимает. */
 
 #widget-host {
-  flex: none;
+  position: absolute;
+  left: -9999px;
+  width: 300px;
   height: 166px;
   overflow: hidden;
   background: transparent;
-  border-radius: 16px;
 }
 
 #widget-host iframe {
@@ -318,6 +336,47 @@ body.drawer-open #drawer { transform: translateX(0); }
 }
 
 /* Правая колонка: текст трека, во всю высоту */
+
+.ly-line {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--text);
+  opacity: 0.35; /* неактивные строки полупрозрачные */
+  cursor: pointer;
+  white-space: pre-wrap;
+  transition: opacity 0.25s ease;
+}
+
+.ly-line:hover { opacity: 0.7; }
+
+.ly-line--current {
+  opacity: 1;
+  color: #fff;
+}
+
+/* Нет текста: скрываем правую колонку, левый блок —
+   на всю ширину по центру, обложка крупнее (до 55vh). */
+
+body.no-lyrics #lyrics { display: none; }
+
+body.no-lyrics #left {
+  flex: 1 1 100%;
+  align-items: center;
+  text-align: center;
+  max-width: none;
+}
+
+body.no-lyrics #cover-wrap {
+  width: min(55vh, 90%);
+  max-width: 55vh;
+  flex: none;
+}
+
+body.no-lyrics #track-info { max-width: 80vw; }
+body.no-lyrics .row.controls { flex-wrap: wrap; justify-content: center; }
 
 #lyrics {
   flex: 1;

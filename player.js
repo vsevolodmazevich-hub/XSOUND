@@ -20,6 +20,7 @@
     host: $('widget-host'),
     list: $('track-list'),
     track: $('track-info'),
+    scLink: $('sc-link'),
     prev: $('btn-prev'),
     play: $('btn-play'),
     next: $('btn-next'),
@@ -54,10 +55,28 @@
     return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
   }
 
+  // lyrics.js: сброс текста при смене/загрузке трека.
+  function lyricsReset() {
+    if (window.Lyrics) window.Lyrics.reset();
+  }
+
+  // lyrics.js: поиск текста нового трека (текст ищется по автору и названию).
+  function lyricsTrackChanged(sound) {
+    if (!window.Lyrics) return;
+    window.Lyrics.setSeek((posMs) => { if (widget) widget.seekTo(Math.round(posMs)); });
+    window.Lyrics.handleTrack({
+      artist: (sound.user && sound.user.username) ? sound.user.username : '',
+      title: sound.title || '',
+      durationMs: sound.duration || 0,
+    });
+  }
+
   function resetTrackView() {
     durationMs = 0;
+    lyricsReset();
     els.track.textContent = '';
     els.artist.textContent = '';
+    els.scLink.replaceChildren();
     els.cover.classList.remove('has-art');
     els.cover.removeAttribute('src');
     els.seek.value = '0';
@@ -132,10 +151,21 @@
     if (!widget) return;
     widget.getCurrentSound((sound) => {
       if (!sound) { resetTrackView(); currentSoundId = null; markCurrentRow(); return; }
+      lyricsTrackChanged(sound);
       durationMs = sound.duration || 0;
       currentSoundId = sound.id != null ? sound.id : null;
       els.track.textContent = 'Сейчас играет: ' + (sound.title || sound.permalink_url || '');
       els.artist.textContent = (sound.user && sound.user.username) ? sound.user.username : '';
+      // Ссылка «Слушать на SoundCloud» на permalink_url текущего трека.
+      els.scLink.replaceChildren();
+      if (sound.permalink_url) {
+        const a = document.createElement('a');
+        a.href = sound.permalink_url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'Слушать на SoundCloud';
+        els.scLink.appendChild(a);
+      }
       if (sound.artwork_url) {
         const art = String(sound.artwork_url).replace('-large', '-t500x500');
         els.bg.style.backgroundImage = 'url("' + art + '")';
@@ -203,6 +233,8 @@
     }
     setDrawer(false); // панель больше не нужна — трек играет
     widget.skip(index);
+    // Запасной вариант: если виджет не пришлёт событие, текст всё равно обновим.
+    setTimeout(() => { if (widget) refreshCurrentSound(); }, 1200);
   }
 
   // Названия приходят не сразу: повторяем getSounds, пока список не заполнится.
@@ -249,7 +281,10 @@
     }
     if (E.PLAY_PROGRESS !== undefined) {
       w.bind(E.PLAY_PROGRESS, (data) => {
-        if (!scrubbing && data && typeof data.currentPosition === 'number') updateSeek(data.currentPosition);
+        if (!scrubbing && data && typeof data.currentPosition === 'number') {
+          updateSeek(data.currentPosition);
+          if (window.Lyrics) window.Lyrics.progress(data.currentPosition);
+        }
       });
     }
   }
@@ -328,7 +363,16 @@
       if (!requireWidget()) return;
       if (isPlaying) widget.pause(); else widget.play();
     });
-    els.prev.addEventListener('click', () => { if (requireWidget()) widget.previous(); });
+    els.prev.addEventListener('click', () => {
+      if (!requireWidget()) return;
+      // widget.previous() не используем: сами определяем индекс текущего
+      // трека и переключаемся на предыдущий; на первом — в начало.
+      widget.getCurrentSoundIndex((index) => {
+        if (!widget) return;
+        if (typeof index === 'number' && index > 0) widget.skip(index - 1);
+        else widget.seekTo(0);
+      });
+    });
     els.next.addEventListener('click', () => { if (requireWidget()) widget.next(); });
 
     els.seek.addEventListener('pointerdown', () => { scrubbing = true; });

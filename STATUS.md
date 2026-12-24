@@ -8,7 +8,72 @@
 акцент #ff5500, панели стеклянные. Все существующие id сохранены,
 логика кнопок не менялась.
 
-## Готово (текущий заход — двухколоночный layout)
+## Готово (текущий заход — три правки: виджет, кнопки сдвига, «назад»)
+
+- **style.css**:
+  - #widget-host больше не занимает место на экране: position:absolute;
+    left:-9999px; width:300px; height:166px (не display:none — виджет
+    остаётся живым, но пустого места не оставляет; flex:none/height:166px
+    убраны). Убрано правило body.no-lyrics #widget-host { width:100% } и
+    стили .ly-shift-btn.
+  - Новый блок #sc-link (и его ссылка — акцентный цвет).
+- **index.html**: добавлен <div id="sc-link"></div> под #artist.
+- **player.js**:
+  - els.scLink; в refreshCurrentSound() под названием/автором показывается
+    ссылка «Слушать на SoundCloud» на permalink_url текущего трека
+    (target=_blank, rel=noopener, текст через textContent); в
+    resetTrackView() ссылка очищается.
+  - Кнопка «назад»: вместо widget.previous() — widget.getCurrentSoundIndex,
+    затем widget.skip(index - 1); если индекс 0 — widget.seekTo(0).
+- **lyrics.js**: удалены кнопки −0,2 с / +0,2 с и весь их код
+  (makeShiftBtn, btnMinus/btnPlus, shiftBy, offsetMs) — в консоли больше
+  не будет ошибок; клик по строке текста перематывает без сдвига.
+
+## Готово (прошлый заход — текст трека, lyrics.js)
+
+- **lyrics.js** (новый файл):
+  - `Lyrics.handleTrack({artist, title, durationMs})`: ищет текст на
+    https://lrclib.net/api/search?q=<автор> <название> (encodeURIComponent),
+    из результатов берёт syncedLyrics с ближайшей к длительности трека.
+  - Разбор LRC: регулярка по [мм:сс.хх], несколько меток на строке
+    поддержаны, метаданные ([ar:] и т.п.) отбрасываются; строки сортируются
+    по времени, выводятся в #lyrics через textContent (innerHTML не
+    используется нигде в lyrics.js).
+  - Активная строка (`.ly-line--current`) яркая и заливается слева
+    направо градиентом (позиция = прогресс между таймкодами текущей и
+    следующей строки); остальные — opacity 0.35. Плавная прокрутка
+    scrollIntoView({behavior:'smooth', block:'center'}) к текущей.
+    Время берётся из PLAY_PROGRESS (player.js зовёт Lyrics.progress).
+  - Клик по строке перематывает трек (widget.seekTo, позиция с учётом
+    сдвига пользователя).
+  - Кнопки сдвига −0,2 с / +0,2 с (создаются динамически, добавляются
+    в .row.controls; текст — textContent). Сдвиг применяется при
+    выборе активной строки и при перемотке по клику.
+  - Защита от гонки: счётчик epoch — ответ для уже переключённого трека
+    игнорируется. Пока текст ищется, раскладку не трогаем.
+  - Нет текста (пустой ответ/офлайн/нет syncedLyrics): body.no-lyrics —
+    #lyrics и кнопки сдвига скрыты; надпись «Текст не найден» не
+    показывается.
+- **index.html**: подключён <script src="lyrics.js"> перед player.js.
+- **player.js** (только добавления, id и логика не менялись):
+  - lyricsReset()/lyricsTrackChanged(): сброс текста в resetTrackView(),
+    запуск поиска в refreshCurrentSound() (артист = sound.user.username,
+    название = sound.title, длительность = sound.duration); setSeek
+    прокидывает widget.seekTo в lyrics.js.
+  - selectTrack(): запасной refreshCurrentSound через 1,2 с, если виджет
+    не пришлёт событие о смене трека.
+  - обработчик PLAY_PROGRESS дополнительно зовёт Lyrics.progress.
+- **style.css**:
+  - .ly-line (22px, полупрозрачные неактивные), .ly-line--current,
+    .ly-shift-btn.
+  - body.no-lyrics: #lyrics и .ly-shift-btn скрыты; #left растягивается
+    на всю ширину, содержимое по центру (align-items:center), обложка
+    до 55vh; контролы по центру с переносом. При возврате текста
+    класс снимается — две колонки восстанавливаются.
+- **main.js**: не менялся — .js уже в MIME_TYPES, статический сервер
+  отдаёт lyrics.js из корня проекта (проверено чтением).
+
+## Готово (прошлый заход — двухколоночный layout)
 
 - **index.html**:
   - <main id="stage"> с двумя колонками: <section id="left"> (40%) и
