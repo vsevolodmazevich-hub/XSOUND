@@ -1,4 +1,4 @@
-/* style.css — XSOUND: плоский тёмный интерфейс, единственный акцент #ff5500. */
+/* style.css — XSOUND: две колонки, стеклянные панели, акцент #ff5500. */
 
 :root {
   color-scheme: dark;
@@ -7,6 +7,9 @@
   --text: #f2f2f5;
   --muted: #8a8a94;
   --accent: #ff5500;
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.15);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 
 * { box-sizing: border-box; }
@@ -14,27 +17,10 @@
 body {
   margin: 0;
   height: 100vh;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 24px;
+  overflow: hidden;
   background: transparent; /* фон размытого арта — см. #bg */
   color: var(--text);
   font: 14px "Segoe UI", system-ui, sans-serif;
-}
-
-h1 {
-  margin: 0;
-  font-size: 40px;
-  font-weight: 700;
-  letter-spacing: 10px;
-  color: var(--text);
-}
-
-.row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
 }
 
 /* Размытый артовый фон позади всего */
@@ -49,29 +35,110 @@ h1 {
   transition: background-image .6s;
 }
 
-/* Liquid glass: общий рецепт для поля ссылки, списка треков,
-   панели контролов и кнопок */
+/* Стеклянная основа для панелей и кнопок */
 
-input[type="text"] {
-  flex: 1;
-  padding: 11px 14px;
-  background: rgba(255, 255, 255, 0.08);
+.glass-btn {
+  background: var(--glass);
   backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
   border-radius: 20px;
-  color: inherit;
-  font: inherit;
 }
 
-input[type="text"]::placeholder { color: var(--muted); }
+/* Общая раскладка: две колонки */
 
-input[type="text"]:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--accent);
+#stage {
+  display: flex;
+  gap: 16px;
+  height: 100vh;
+  padding: 24px;
 }
 
-/* Кнопки */
+/* Левая колонка — 40% ширины */
+
+#left {
+  flex: 0 0 40%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Крупная обложка трека */
+
+#cover-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+#cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+
+#cover.has-art { display: block; }
+
+#cover-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 96px;
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+#cover-wrap:has(#cover.has-art) #cover-placeholder { display: none; }
+
+/* Название и автор */
+
+#track-info {
+  min-height: 28px;
+  font-size: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#artist {
+  min-height: 20px;
+  margin-top: -8px;
+  font-size: 15px;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Панель контролов — liquid glass */
+
+.row.controls {
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+  padding: 10px 14px;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
 
 button {
   display: inline-flex;
@@ -79,10 +146,10 @@ button {
   justify-content: center;
   gap: 8px;
   padding: 10px 18px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--glass);
   backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
   border-radius: 20px;
   color: inherit;
   font: inherit;
@@ -93,14 +160,9 @@ button {
 button:hover { background: rgba(255, 255, 255, 0.14); }
 button:active { background: rgba(255, 255, 255, 0.18); }
 
-button.icon-btn {
-  padding: 10px;
-}
+button.icon-btn { padding: 10px; }
 
-button svg {
-  display: block;
-  fill: currentColor;
-}
+button svg { display: block; fill: currentColor; }
 
 #load-btn,
 #btn-play {
@@ -112,28 +174,6 @@ button svg {
 #btn-play:hover { background: rgba(255, 106, 26, 0.9); }
 #load-btn:active,
 #btn-play:active { background: rgba(224, 75, 0, 0.9); }
-
-/* Статус */
-
-#status {
-  color: var(--muted);
-  min-height: 18px;
-  font-size: 13px;
-}
-
-#status.status--err { color: #ff6b6b; }
-#status.status--ok { color: #66d18b; }
-
-/* Панель контролов — liquid glass */
-
-.row.controls {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  border-radius: 20px;
-  padding: 10px 14px;
-}
 
 /* Компактный виджет SoundCloud: фиксированная высота 166 px */
 
@@ -154,17 +194,6 @@ button svg {
   border-radius: 16px;
 }
 
-/* Название трека — крупно */
-
-#track-info {
-  min-height: 28px;
-  font-size: 20px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Контролы */
 
 #seek {
@@ -183,16 +212,84 @@ button svg {
   white-space: nowrap;
 }
 
-/* Свой список треков */
+#status {
+  color: var(--muted);
+  min-height: 18px;
+  font-size: 13px;
+}
+
+#status.status--err { color: #ff6b6b; }
+#status.status--ok { color: #66d18b; }
+
+/* Поле ссылки — liquid glass */
+
+input[type="text"] {
+  flex: 1;
+  padding: 11px 14px;
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+  color: inherit;
+  font: inherit;
+}
+
+input[type="text"]::placeholder { color: var(--muted); }
+
+input[type="text"]:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Выдвижная боковая панель */
+
+#drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(380px, 90vw);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  background: rgba(20, 20, 26, 0.72);
+  backdrop-filter: blur(28px) saturate(160%);
+  border-right: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  transform: translateX(-100%);
+  transition: transform 0.25s ease;
+}
+
+body.drawer-open #drawer { transform: translateX(0); }
+
+#drawer h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 8px;
+}
+
+#drawer-toggle {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 30;
+  padding: 10px;
+}
+
+/* Свой список треков (внутри #drawer) */
 
 #track-list {
   flex: 1;
   min-height: 120px;
   overflow-y: auto;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--glass);
   backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
   border-radius: 20px;
   padding: 6px;
 }
@@ -206,7 +303,7 @@ button svg {
   text-overflow: ellipsis;
 }
 
-.track-row:hover { background: #26262c; }
+.track-row:hover { background: rgba(255, 255, 255, 0.08); }
 
 .track-row--current {
   background: var(--accent);
@@ -218,4 +315,20 @@ button svg {
 .track-row--empty {
   color: var(--muted);
   cursor: default;
+}
+
+/* Правая колонка: текст трека, во всю высоту */
+
+#lyrics {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+  padding: 24px;
+  white-space: pre-wrap;
+  line-height: 1.6;
 }

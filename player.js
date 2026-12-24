@@ -27,6 +27,9 @@
     time: $('time'),
     volume: $('volume'),
     bg: $('bg'),
+    cover: $('cover'),
+    artist: $('artist'),
+    drawerToggle: $('drawer-toggle'),
   };
 
   let widget = null;      // экземпляр SC.Widget
@@ -54,8 +57,17 @@
   function resetTrackView() {
     durationMs = 0;
     els.track.textContent = '';
+    els.artist.textContent = '';
+    els.cover.classList.remove('has-art');
+    els.cover.removeAttribute('src');
     els.seek.value = '0';
     els.time.textContent = fmtTime(0) + ' / --:--';
+  }
+
+  // Выдвижная боковая панель: открыта, когда body.drawer-open.
+  function setDrawer(open) {
+    document.body.classList.toggle('drawer-open', open);
+    els.drawerToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   // Валидация ссылки (T09): принимаем только https на soundcloud.com.
@@ -123,8 +135,15 @@
       durationMs = sound.duration || 0;
       currentSoundId = sound.id != null ? sound.id : null;
       els.track.textContent = 'Сейчас играет: ' + (sound.title || sound.permalink_url || '');
+      els.artist.textContent = (sound.user && sound.user.username) ? sound.user.username : '';
       if (sound.artwork_url) {
-        els.bg.style.backgroundImage = 'url("' + String(sound.artwork_url).replace('-large', '-t500x500') + '")';
+        const art = String(sound.artwork_url).replace('-large', '-t500x500');
+        els.bg.style.backgroundImage = 'url("' + art + '")';
+        if (els.cover.getAttribute('src') !== art) els.cover.setAttribute('src', art);
+        els.cover.classList.add('has-art');
+      } else {
+        els.cover.classList.remove('has-art');
+        els.cover.removeAttribute('src');
       }
       markCurrentRow();
     });
@@ -182,6 +201,7 @@
       currentSoundId = sound.id; // подсветка сразу, не дожидаясь событий виджета
       markCurrentRow();
     }
+    setDrawer(false); // панель больше не нужна — трек играет
     widget.skip(index);
   }
 
@@ -262,6 +282,7 @@
     bindEvents(widget);
   }
 
+
   async function onLoadClicked() {
     const raw = els.url.value.trim();
     if (!raw) { setStatus('Введите ссылку на плейлист SoundCloud.', 'err'); return; }
@@ -294,6 +315,14 @@
   function wireControls() {
     els.load.addEventListener('click', onLoadClicked);
     els.url.addEventListener('keydown', (e) => { if (e.key === 'Enter') onLoadClicked(); });
+
+    // Выдвижная боковая панель: открытие/закрытие по кнопке и Esc.
+    els.drawerToggle.addEventListener('click', () => {
+      setDrawer(!document.body.classList.contains('drawer-open'));
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setDrawer(false);
+    });
 
     els.play.addEventListener('click', () => {
       if (!requireWidget()) return;
