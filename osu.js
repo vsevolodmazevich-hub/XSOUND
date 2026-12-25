@@ -40,6 +40,9 @@
   const GAP = 2;                  // зазор между строками, px
   const POLL_MS = 1500;           // опрос списка треков, пока вид активен
   const META_POLL_MAX = 20;       // максимум попыток добора метаданных (1.5 с)
+  const META_PARALLEL = 2;        // не больше META_PARALLEL запросов /meta одновременно
+  const META_429_WAIT = 30000;   // при 429 подождать 30 секунд
+  const META_ERR_WAIT = 60000;   // при прочей ошибке не повторять сразу (60 с)
   const HEIGHTS = [130, 112, 94]; // высота строки по d (d >= 3 — 80)
   const LEFTS = [0, 32, 64];      // отступ слева по d (d >= 3 — 96)
   const HEIGHT_FAR = 80;
@@ -59,6 +62,22 @@
   let metaPollTimer = null;
   let playlistUrl = '';  // ссылка текущего плейлиста (для кэша метаданных)
   let metaCache = null;  // {id: {title, artist, cover}} — кэш по ссылке плейлиста
+
+  // Добор названий через /meta?id= (oembed): очередь и защита от спама.
+  const metaById = loadJsonLocal('xsound.meta.byId') || {}; // глобальный кэш по id
+  const metaQueue = [];                 // id, ожидающие запроса (видимые — в начале)
+  const metaQueued = new Set();         // id уже в очереди
+  const metaInFlight = new Set();       // id с идущим запросом
+  const metaBlockedUntil = {};           // id -> момент, до которого не повторять
+  const metaRetryTimers = new Set();    // id с запланированным возвратом в очередь
+  let metaActive = 0;                   // число идущих запросов
+
+  function loadJsonLocal(key) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key));
+      return v && typeof v === 'object' ? v : null;
+    } catch (_) { return null; }
+  }
 
   const els = {};       // заполняется в buildDom()
   const rows = new Map(); // индекс трека → элемент строки
@@ -136,12 +155,121 @@
 
   // Сведения о треке: виджет + метакэш localStorage (объединены).
   function metaFor(sound) {
-    const m = sound && sound.id != null && metaCache ? metaCache[sound.id] : null;
+    const m = (sound && sound.id != null && metaCache ? metaCache[sound.id] : null)
+      || (sound && sound.id != null ? metaById[sound.id] : null);
     return {
       title: (sound && sound.title) || (m && m.title) || '',
       artist: (sound && sound.user && sound.user.username) || (m && m.artist) || '',
       cover: (m && m.cover) || '',
     };
+  }
+
+  // ---------- добор названий через /meta?id= ----------
+
+  // Из oembed title часто выглядит как «Название by Автор»: убираем хвост.
+  function stripByAuthor(title, author) {
+    if (!title || !author) return title;
+    const suffix = ' by ' + author;
+    if (title.length > suffix.length &&
+        title.toLowerCase().endsWith(suffix.toLowerCase())) {
+      return title.slice(0, title.length - suffix.length).trim();
+    }
+    return title;
+  }
+
+  function hasTitle(id) {
+    return Boolean((metaById[id] && metaById[id].title) ||
+      (metaCache && metaCache[id] && metaCache[id].title));
+  }
+
+  // Сохраняет ответ /meta: глобальный кэш по id + кэш текущего плейлиста.
+  function saveMeta(id, data) {
+    const title = stripByAuthor(String(data.title || ''), String(data.author_name || ''));
+    const entry = metaById[id] || (metaById[id] = {});
+    if (title && !entry.title) entry.title = title;
+    if (data.author_name && !entry.artist) entry.artist = String(data.author_name);
+    if (data.thumbnail_url && !entry.cover) entry.cover = String(data.thumbnail_url);
+    try { localStorage.setItem('xsound.meta.byId', JSON.stringify(metaById)); } catch (_) {}
+    if (playlistUrl && metaCache) {
+      const m = metaCache[id] || (metaCache[id] = {});
+      if (entry.title && !m.title) m.title = entry.title;
+      if (entry.artist && !m.artist) m.artist = entry.artist;
+      if (entry.cover && !m.cover) m.cover = entry.cover;
+      try {
+        localStorage.setItem(metaKey(playlistUrl), JSON.stringify(metaCache));
+      } catch (_) {}
+    }
+    refreshRows();
+  }
+
+  function metaRequest(id) {
+    if (metaInFlight.has(id)) return;
+    if (metaBlockedUntil[id] && metaBlockedUntil[id] > Date.now()) {
+      // Заблокирован: после разблокировки возвращаем трек в очередь.
+      scheduleMetaRetry(id, metaBlockedUntil[id] - Date.now() + 100);
+      return;
+    }
+    metaInFlight.add(id);
+    metaActive++;
+    fetch('/meta?id=' + encodeURIComponent(id))
+      .then((res) => {
+        if (res.status === 429) {
+          metaBlockedUntil[id] = Date.now() + META_429_WAIT;
+          return null;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then((data) => {
+        if (data && (data.title || data.author_name)) saveMeta(id, data);
+      })
+      .catch(() => {
+        // Не повторяем сразу: пауза перед следующей попыткой.
+        metaBlockedUntil[id] = Date.now() + META_ERR_WAIT;
+      })
+      .then(() => {
+        metaInFlight.delete(id);
+        metaActive--;
+        pumpMeta();
+      });
+  }
+
+  // Достаёт из очереди не больше META_PARALLEL запросов одновременно.
+  function scheduleMetaRetry(id, delay) {
+    if (metaRetryTimers.has(id)) return;
+    metaRetryTimers.add(id);
+    setTimeout(() => {
+      metaRetryTimers.delete(id);
+      delete metaBlockedUntil[id];
+      queueMissingMeta();
+    }, delay);
+  }
+
+  function pumpMeta() {
+    while (metaActive < META_PARALLEL && metaQueue.length) {
+      const id = metaQueue.shift();
+      metaQueued.delete(id);
+      metaRequest(id);
+    }
+  }
+
+  // Ставит в очередь треки без названия: сначала видимые в лесенке
+  // (ближе к target), затем остальные. Пустой ответ кэш не затирает.
+  function queueMissingMeta() {
+    const missing = [];
+    for (let i = 0; i < sounds.length; i++) {
+      const s = sounds[i];
+      if (!s || s.id == null || hasTitle(s.id)) continue;
+      missing.push({ id: String(s.id), d: Math.abs(i - target) });
+    }
+    missing.sort((a, b) => a.d - b.d);
+    for (const m of missing) {
+      if (!metaQueued.has(m.id) && !metaInFlight.has(m.id)) {
+        metaQueued.add(m.id);
+        metaQueue.push(m.id);
+      }
+    }
+    pumpMeta();
   }
 
   function buildRow(index) {
@@ -353,6 +481,14 @@
     if (!d || !d.playlistUrl || d.playlistUrl === playlistUrl) return;
     playlistUrl = d.playlistUrl;
     metaCache = loadMeta(playlistUrl);
+    // Подтягиваем уже известные названия по id (кэш переживает смену плейлиста).
+    for (const id of Object.keys(metaById)) {
+      const m = metaById[id];
+      const cur = metaCache[id] || (metaCache[id] = {});
+      if (m.title && !cur.title) cur.title = m.title;
+      if (m.artist && !cur.artist) cur.artist = m.artist;
+      if (m.cover && !cur.cover) cur.cover = m.cover;
+    }
     pos = 0;
     target = 0;
     wheelAcc = 0;
@@ -436,6 +572,7 @@
     pos = Math.max(0, Math.min(sounds.length - 1, pos));
     target = clampTarget(target);
     position();
+    queueMissingMeta();
   }
 
   // Опрос widget.getSounds, пока вид «Осу» активен: список приходит не сразу,
