@@ -5,7 +5,8 @@
 // Переключение только CSS-классом body.karaoke-open: #widget-host не трогаем,
 // виджет не удаляем и не пересоздаём.
 //
-// Хранилище (localStorage): xsound.playlists — [{url,title,addedAt,lastOpenedAt}],
+// Хранилище (localStorage): xsound.playlists — [{url,title,addedAt,lastOpenedAt,cover}],
+//   где cover — обложка плейлиста (artwork_url первого трека, берётся через widget.getSounds),
 // xsound.recent — [{id,title,artist,artwork,permalink,from,playedAt}] (не больше 24).
 //
 // Связь с player.js:
@@ -21,11 +22,14 @@
   const RECENT_MAX = 24;
   const PLAY_POLL_MS = 500;    // опрос списка при попытке заиграть трек из истории
   const PLAY_POLL_MAX = 40;    // ~20 секунд — дальше сдаёмся
+  const COVER_POLL_MS = 1500;  // пауза между попытками достать обложку плейлиста
+  const COVER_POLL_MAX = 5;    // попыток достать обложку, если данные ещё не пришли
 
   let playlists = loadJSON(LS_PLAYLISTS, []);
   let recent = loadJSON(LS_RECENT, []);
   let lastPlaylistUrl = '';
   let playIntent = 0;          // токен текущей попытки «заиграть трек из истории»
+  let coverToken = 0;          // токен текущей просьбы об обложке: гасит попытки старого плейлиста
 
   const els = {};              // заполняется в buildDom()
 
@@ -57,10 +61,13 @@
 
   // ---------- карточки ----------
 
-  // Обложка плейлиста: арты его треков из истории; если нет — плейсхолдер ♪.
+  // Обложка плейлиста: сначала сохранённая для него (fetchPlaylistCover),
+  // как запасной вариант — арты его треков из истории; если нет — плейсхолдер ♪.
   function playlistArtwork(url) {
-    for (const entry of recent) {
-      if (entry && entry.from === url && entry.artwork) return entry.artwork;
+    const entry = playlists.find((p) => p && p.url === url);
+    if (entry && entry.cover) return entry.cover;
+    for (const item of recent) {
+      if (item && item.from === url && item.artwork) return item.artwork;
     }
     return '';
   }
@@ -76,25 +83,50 @@
     }
   }
 
+  // Кандидаты обложки: сначала размер -t500x500, затем исходный URL.
+  function coverCandidates(artwork) {
+    const url = artwork ? String(artwork) : '';
+    if (!url) return [];
+    const small = url.replace('-large', '-t500x500');
+    const list = [];
+    if (small !== url) list.push(small);
+    list.push(url);
+    return list;
+  }
+
+  function notePlaceholder() {
+    const ph = document.createElement('div');
+    ph.className = 'home-card-ph';
+    ph.textContent = '♪';
+    ph.setAttribute('aria-hidden', 'true');
+    return ph;
+  }
+
+  // Изображение обложки с запасными вариантами: -t500x500 → исходный URL →
+  // заглушка с нотой. Значка «битой картинки» быть не должно.
+  function makeCover(artwork) {
+    const candidates = coverCandidates(artwork);
+    if (!candidates.length) return notePlaceholder();
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    let index = 0;
+    img.onerror = () => {
+      index++;
+      if (index < candidates.length) img.src = candidates[index];
+      else img.replaceWith(notePlaceholder());
+    };
+    img.src = candidates[0];
+    return img;
+  }
+
   function makeCard(opts) {
     const card = document.createElement('div');
     card.className = 'home-card';
     card.tabIndex = 0;
     card.title = opts.title || '';
     card.setAttribute('role', 'button');
-    if (opts.artwork) {
-      const img = document.createElement('img');
-      img.src = opts.artwork;
-      img.alt = '';
-      img.loading = 'lazy';
-      card.appendChild(img);
-    } else {
-      const ph = document.createElement('div');
-      ph.className = 'home-card-ph';
-      ph.textContent = '♪';
-      ph.setAttribute('aria-hidden', 'true');
-      card.appendChild(ph);
-    }
+    card.appendChild(makeCover(opts.artwork));
     const label = document.createElement('div');
     label.className = 'home-card-label';
     label.textContent = opts.title || '';
@@ -160,6 +192,67 @@
       saveJSON(LS_PLAYLISTS, playlists);
       renderPlaylists();
     }
+    fetchPlaylistCover(url); // обложка: спрашиваем у виджета список треков (с повторами)
+  }
+
+  // ---------- обложки «Мои плейлисты» ----------
+
+  // Первый трек с artwork_url; если такого нет — user.avatar_url любого трека.
+  function findCoverInSounds(list) {
+    if (!Array.isArray(list)) return '';
+    let avatar = '';
+    for (const sound of list) {
+      if (!sound) continue;
+      if (sound.artwork_url) return String(sound.artwork_url);
+      if (!avatar && sound.user && sound.user.avatar_url) avatar = String(sound.user.avatar_url);
+    }
+    return avatar;
+  }
+
+  // Запрашиваем список треков у виджета. Если ответа не будет за 4 с —
+  // считаем, что данные ещё не пришли, и возвращаем пустой список.
+  function requestSounds(callback) {
+    let settled = false;
+    const done = (list) => { if (!settled) { settled = true; callback(list); } };
+    setTimeout(() => done([]), 4000);
+    try {
+      if (window.XSound && typeof window.XSound.getSounds === 'function') window.XSound.getSounds(done);
+      else done([]);
+    } catch (_) { done([]); }
+  }
+
+  // Когда плейлист загрузился, достаём его обложку: widget.getSounds →
+  // artwork_url первого трека (если нет — user.avatar_url). Если данные ещё
+  // не пришли, повторяем несколько раз с паузой 1.5 с. Перед записью проверяем,
+  // что ссылка текущего плейлиста не сменилась — чужую обложку не записываем.
+  function fetchPlaylistCover(url) {
+    if (!url) return;
+    const token = ++coverToken;
+    let attempt = 0;
+    const tick = () => {
+      if (token !== coverToken) return;          // просьбу заменила новая
+      if (lastPlaylistUrl !== url) return;       // текущий плейлист сменился
+      attempt++;
+      requestSounds((list) => {
+        if (token !== coverToken || lastPlaylistUrl !== url) return;
+        const cover = findCoverInSounds(list);
+        if (cover) {
+          savePlaylistCover(url, cover);
+          return;
+        }
+        if (attempt < COVER_POLL_MAX) setTimeout(tick, COVER_POLL_MS);
+      });
+    };
+    tick();
+  }
+
+  // Сохраняем обложку в localStorage этого плейлиста и перерисовываем главную.
+  function savePlaylistCover(url, cover) {
+    const entry = playlists.find((p) => p && p.url === url);
+    if (!entry || entry.cover === cover) return;
+    entry.cover = cover;
+    saveJSON(LS_PLAYLISTS, playlists);
+    renderPlaylists();
   }
 
   function rememberTrack(detail) {

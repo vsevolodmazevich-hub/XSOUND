@@ -450,7 +450,15 @@
     return false;
   }
 
-  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById };
+  // Список треков текущего виджета (widget.getSounds) — для home.js: обложка плейлиста.
+  // Вызывает callback массивом треков; если виджет ещё не загружен — пустым массивом.
+  function getSounds(callback) {
+    if (typeof callback !== 'function') return;
+    if (!widget) { callback([]); return; }
+    widget.getSounds((list) => callback(Array.isArray(list) ? list : []));
+  }
+
+  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds };
 
   function init() {
     wireControls();
