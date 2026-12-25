@@ -1,4 +1,5 @@
-// settings.js — XSOUND: темы оформления и акцентные цвета из обложки.
+// settings.js — XSOUND: темы оформления, акцентные цвета из обложки и
+// вид главной («Карточки» или «Осу», xsound.mainView).
 //
 // Теммы (сохраняются в localStorage xsound.theme):
 //   cover  — «Обложка» (исходный тёмный вид, как было раньше),
@@ -20,14 +21,17 @@
 
   const THEME_KEY = 'xsound.theme';
   const ART_KEY = 'xsound.artColors';
+  const VIEW_KEY = 'xsound.mainView';
   const FALLBACK_ACCENT = '#ff5500';
   const FALLBACK_RGB = '255, 85, 0';
   const THEMES = ['cover', 'black', 'light', 'neon'];
+  const VIEWS = ['cards', 'osu'];
 
   const root = document.documentElement;
 
   let theme = loadTheme();
   let artColorsOn = loadArtColors();
+  let mainView = loadMainView();
   let lastArtwork = '';       // artwork последнего трека — для повторного применения
   let lastColors = null;      // [{h,s,l}, {h,s,l}] — последние найденные цвета
   let extractEpoch = 0;       // гасит результаты extraction для старых треков
@@ -42,6 +46,13 @@
 
   function loadArtColors() {
     try { return localStorage.getItem(ART_KEY) !== '0'; } catch (_) { return true; }
+  }
+
+  function loadMainView() {
+    try {
+      const v = localStorage.getItem(VIEW_KEY);
+      return VIEWS.indexOf(v) !== -1 ? v : 'cards';
+    } catch (_) { return 'cards'; }
   }
 
   function save(key, value) {
@@ -195,8 +206,27 @@
   }
 
   function syncThemeButtons() {
-    document.querySelectorAll('.theme-btn').forEach((btn) => {
+    document.querySelectorAll('.theme-btn[data-theme-value]').forEach((btn) => {
       const active = btn.getAttribute('data-theme-value') === theme;
+      btn.classList.toggle('theme-btn--active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  // ---------- вид главной ----------
+
+  // «Осу» включает body.main-osu: #home-screen скрывается, #osu-screen
+  // (osu.js) показывает лесенку треков. Выбор сохраняется в localStorage.
+  function applyMainView(name) {
+    mainView = VIEWS.indexOf(name) !== -1 ? name : 'cards';
+    document.body.classList.toggle('main-osu', mainView === 'osu');
+    save(VIEW_KEY, mainView);
+    syncViewButtons();
+  }
+
+  function syncViewButtons() {
+    document.querySelectorAll('.theme-btn[data-view-value]').forEach((btn) => {
+      const active = btn.getAttribute('data-view-value') === mainView;
       btn.classList.toggle('theme-btn--active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -215,6 +245,7 @@
     modal.classList.add('open');
     modal.removeAttribute('aria-hidden');
     syncThemeButtons();
+    syncViewButtons();
     const toggle = document.getElementById('art-colors-toggle');
     if (toggle) toggle.checked = artColorsOn;
     const closeBtn = document.getElementById('settings-close');
@@ -254,9 +285,15 @@
       if (e.target === modal) closeSettings(); // клик по затемнению
     });
 
-    document.querySelectorAll('.theme-btn').forEach((btn) => {
+    document.querySelectorAll('.theme-btn[data-theme-value]').forEach((btn) => {
       btn.addEventListener('click', function () {
         applyTheme(btn.getAttribute('data-theme-value'));
+      });
+    });
+
+    document.querySelectorAll('.theme-btn[data-view-value]').forEach((btn) => {
+      btn.addEventListener('click', function () {
+        applyMainView(btn.getAttribute('data-view-value'));
       });
     });
 
@@ -283,8 +320,10 @@
 
   function init() {
     if (theme !== 'cover') document.body.setAttribute('data-theme', theme);
+    document.body.classList.toggle('main-osu', mainView === 'osu');
     wire();
     syncThemeButtons();
+    syncViewButtons();
     const toggle = document.getElementById('art-colors-toggle');
     if (toggle) toggle.checked = artColorsOn;
   }

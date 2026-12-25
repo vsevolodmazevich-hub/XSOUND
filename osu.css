@@ -1,0 +1,175 @@
+/* osu.css — XSOUND: вид главной «Осу».
+   Вертикальная «лесенка» треков текущего плейлиста в правой части окна
+   (ширина 60%). top/height/left строк выставляет osu.js инлайном, здесь —
+   переходы, слои фона, обложки, обрезка текста многоточием.
+   Переменные --text/--muted/--glass/--glass-border/--accent из style.css. */
+
+/* ---------- экран ---------- */
+
+#osu-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10; /* как у #home-screen: ниже #drawer (20) и кнопки (30) */
+  display: flex;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(var(--accent-rgb, 255, 85, 0), 0.1), transparent 60%),
+    var(--drawer-bg, rgba(20, 20, 26, 0.72));
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  overflow: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+/* Вид «Осу» активен только при body.main-osu (переключается в настройках);
+   при body.karaoke-open скрыт, как #home-screen. */
+body:not(.main-osu) #osu-screen,
+body.karaoke-open #osu-screen {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Вид «Карточки» — стандартный #home-screen; при виде «Осу» он скрыт. */
+body.main-osu #home-screen {
+  display: none;
+}
+
+/* ---------- лесенка ---------- */
+
+#osu-ladder {
+  position: relative;
+  margin-left: auto;   /* прижата к правому краю окна */
+  width: 60%;           /* правая часть окна — под треки */
+  height: 100%;
+  overflow: hidden;
+}
+
+.osu-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 16px;
+  font-size: 14px;
+  color: var(--muted, #8a8a94);
+  text-align: center;
+}
+
+/* ---------- строка ---------- */
+
+/* Позиция (top), высота и левый отступ задаёт osu.js инлайном;
+   переходы — на top, height, left. */
+.osu-row {
+  position: absolute;
+  right: 0;             /* прижата к правому краю лесенки */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--glass, rgba(255, 255, 255, 0.06));
+  transition: top 0.2s, height 0.2s, left 0.2s, border-color 0.2s;
+}
+
+.osu-row:hover {
+  border-color: rgba(var(--accent-rgb, 255, 85, 0), 0.45);
+}
+
+/* Выбранная строка — рамка цвета акцента. */
+.osu-row--sel {
+  border-color: var(--accent, #ff5500);
+}
+
+/* Фоновый слой: обложка трека, размытая и затемнённая. */
+.osu-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.osu-bg img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(14px) brightness(0.45);
+  /* Чуть увеличиваем, чтобы размытие не съело края темнотой. */
+  transform: scale(1.2);
+}
+
+/* Заглушка фона без обложки: нота по центру. */
+.osu-bg-ph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 64px;
+  color: rgba(255, 255, 255, 0.14);
+}
+
+/* Квадратная обложка слева: сторона = высота строки минус 20 px. */
+.osu-cover {
+  position: relative;
+  flex: 0 0 auto;
+  height: calc(100% - 20px);
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--glass, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.15));
+}
+
+.osu-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Заглушка обложки без картинки: нота. */
+.osu-ph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  color: var(--muted, #8a8a94);
+}
+
+/* Тексты: название крупно, автор мельче; длинный текст — многоточие. */
+.osu-texts {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;   /* чтобы ellipsis работал внутри flex */
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 18px;
+}
+
+.osu-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text, #f2f2f5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.osu-artist {
+  font-size: 14px;
+  color: var(--muted, #8a8a94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
