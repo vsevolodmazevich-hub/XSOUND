@@ -27,13 +27,28 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
 - **home.js / home.css** — главный экран «Карточки» (#home-screen,
   z-index 10): карточки сохранённых плейлистов (localStorage
   xsound.playlists, поле cover — обложка плейлиста) и история, обложки
-  с запасными вариантами и заглушкой ♪.
+  с запасными вариантами и заглушкой ♪. Публичный API `window.XSPlaylists`:
+  list() — копия массива сохранённых плейлистов, load(url) — загрузка
+  (тот же localStorage и та же функция добавления, используется osu.js).
 - **osu.js / osu.css** — главный экран «Осу» (включение: класс
   body.main-osu): треки текущего плейлиста вертикальной лесенкой в правой
   части окна (ширина 60%). sel — выбранный трек, всегда по центру; высота
   и отступ строк зависят от d = |i − sel| (130/112/94/80 px; 0/32/64/96 px;
-  зазор 2 px; рисуются d ≤ 6). Колесо (троттлинг 80 мс) и стрелки ↑/↓
-  меняют sel; клик — sel = i и проигрывание. Текст — textContent.
+  зазор 2 px; рисуются d ≤ 6). Прокрутка: e.deltaY суммируется, каждые 100
+  ед = 1 щелчок = target ±1; щелчки чаще 80 мс копят boost, через 150 мс
+  после последнего добавляет 1–4 трека в ту же сторону; в rAF
+  pos += (target − pos) × 0.12; target в границах списка. Стрелки ↑/↓ —
+  target ±1; клик — sel = i и проигрывание. Текст — textContent.
+  Метаданные: кэш localStorage (ключ xsound.trackMeta.<ссылка плейлиста>) —
+  title/автор/обложка по id; при смене плейлиста показывается из кэша сразу,
+  затем widget.getSounds каждые 1,5 с (до 20 раз), пока у всех есть title;
+  пустые значения не затирают, ответы старого плейлиста игнорируются.
+  Слева панель #osu-side: кнопка «Добавить плейлист» (открывает форму
+  «ссылка + Загрузить» через window.XSPlaylists.load) и список сохранённых
+  плейлистов (клик — загрузка; перерисовка на polling-тике). Если
+  плейлистов нет — по центру вместо надписи показывается та же форма.
+  #settings-btn при body.main-osu поднят position:fixed (z-index 15),
+  #osu-screen имеет непрозрачную подложку var(--panel).
 - **settings.js** — настройки: темы (xsound.theme: cover/black/light/neon,
   через body[data-theme] + CSS-переменные в style.css), акцентные цвета из
   обложки (xsound.artColors: canvas 32×32 → два насыщенных цвета →
@@ -52,10 +67,12 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
 - **style.css** — базовые переменные тем (body[data-theme]: cover/black/
   light/neon), .glass-btn, .theme-btn, .track-row, контролы (#stage).
 - **home.css** — карточки главной (#home-screen: z-index 10).
-- **osu.css** — вид «Осу» (#osu-screen: z-index 10, скрыт при
-  body:not(.main-osu) и body.karaoke-open; #osu-ladder width:60%
-  margin-left:auto; .osu-row position:absolute right:0, transition
-  top/height/left 0.2s, фоновый слой blur(14px) brightness(0.45)).
+- **osu.css** — вид «Осу» (#osu-screen: z-index 10, непрозрачная
+  подложка var(--panel), скрыт при body:not(.main-osu) и
+  body.karaoke-open; #osu-side — левая панель плейлистов; #osu-ladder
+  flex-остаток справа; .osu-row position:absolute right:0, transition
+  top/height/left 0.2s, фоновый слой blur(14px) brightness(0.45); при
+  body.main-osu #settings-btn position:fixed z-index 15).
 
 ## Документация
 

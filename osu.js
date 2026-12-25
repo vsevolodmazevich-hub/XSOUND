@@ -5,39 +5,94 @@
 // При body.main-osu скрыт #home-screen и показывается #osu-screen: треки
 // текущего плейлиста вертикальной «лесенкой» в правой части окна (ширина 60%).
 //
-// Геометрия: sel — номер выбранного трека, он всегда по центру по высоте.
-// d = |i - sel|: высота строки 130 (d=0), 112 (d=1), 94 (d=2), далее 80 px;
-// отступ слева 0, 32, 64, 96 px. top считается суммой высот от центральной
-// строки вверх и вниз, между строками 2 px. Отрисовываются строки d <= 6.
+// Геометрия: target — целевая позиция (в целых треках), pos — дробная
+// позиция прокрутки. В requestAnimationFrame: pos += (target - pos) * 0.12,
+// пока pos не сравняется с target. Колесо суммирует e.deltaY: каждые 100
+// единиц — один щелчок, target меняется на 1. Если щелчки идут чаще чем
+// раз в 80 мс — копируется boost: через 150 мс после последнего щелчка
+// добавляется ещё 1-4 трека в ту же сторону. Одиночный щелчок = ровно
+// 1 трек. target не выходит за границы списка [0, sounds.length - 1].
+// d = |i - pos| (дробное): высота строки интерполируется по таблице
+// 130 (d=0), 112 (d=1), 94 (d=2), далее 80 px; отступ слева 0, 32, 64,
+// 96 px. top строки = центр лесенки + знаковое накопленное смещение S(|k|)
+// (S — кумулятивная трапеция высот с зазором 2 px; при целых pos совпадает
+// со старой раскладкой). Отрисовываются строки d <= 6 (+1 запас).
 //
-// Управление: колесо мыши (не чаще раза в 80 мс) и стрелки вверх/вниз меняют
-// sel на 1; клик по строке — sel = i и включить трек (window.XSound.playSoundById).
-// Вся отрисовка текста — через textContent. Логика плеера не меняется:
-// только чтение window.XSound.getSounds / playSoundById и событий документа.
+// Управление: колесо мыши (сумма deltaY, boost при частых щелчках);
+// стрелки вверх/вниз двигают target на один трек; клик по строке —
+// playSoundById и плавная доводка pos до i. Вся отрисовка текста — через
+// textContent. Логика плеера не меняется: только чтение window.XSound.
+//
+// Метка-кэш: title/автор/обложка сохраняются в localStorage по ссылке
+// плейлиста (ключ xsound.trackMeta.<url>); после загрузки плейлиста
+// показываем из кэша сразу и добираем данные виджета каждые 1.5 с
+// (до 20 раз), пока у всех треков нет title. Объединение по id: пустые
+// значения не затирают полученные; ответы от предыдущего плейлиста
+// игнорируются.
 
 (function () {
   'use strict';
 
-  const WHEEL_THROTTLE_MS = 80;   // колесо — не чаще раза в 80 мс
+  const WHEEL_CLICK_UNITS = 100;  // 100 единиц e.deltaY — один щелчок = 1 трек
+  const BOOST_GAP_MS = 80;        // щелчки чаще этого интервала дают boost
+  const BOOST_DELAY_MS = 150;     // boost применяется через 150 мс после щелчка
   const MAX_D = 6;                // рисуем строки, у которых d <= 6
   const GAP = 2;                  // зазор между строками, px
   const POLL_MS = 1500;           // опрос списка треков, пока вид активен
+  const META_POLL_MAX = 20;       // максимум попыток добора метаданных (1.5 с)
   const HEIGHTS = [130, 112, 94]; // высота строки по d (d >= 3 — 80)
   const LEFTS = [0, 32, 64];      // отступ слева по d (d >= 3 — 96)
   const HEIGHT_FAR = 80;
   const LEFT_FAR = 96;
 
   let sounds = [];      // список треков текущего плейлиста виджета
-  let sel = 0;          // номер выбранного трека — всегда по центру по высоте
+  let pos = 0;           // дробная позиция прокрутки
+  let target = 0;        // целевая позиция (в треках) — прокрутка идёт к ней
+  let rafId = null;      // id requestAnimationFrame-цикла (null — выключен)
   let listSig = '';     // подпись списка — перерисовка при смене треков
-  let lastWheel = 0;    // момент последнего изменения sel колесом (троттлинг)
+  let wheelAcc = 0;      // накопленная сумма e.deltaY (каждые 100 — щелчок)
+  let boostCount = 0;    // щелчков подряд чаще 80 мс — накоплен boost
+  let boostDir = 0;      // направление boost
+  let lastWheel = 0;     // момент последнего щелчка колеса
+  let boostTimer = null; // отложенный boost
   let pollTimer = null;
+  let metaPollTimer = null;
+  let playlistUrl = '';  // ссылка текущего плейлиста (для кэша метаданных)
+  let metaCache = null;  // {id: {title, artist, cover}} — кэш по ссылке плейлиста
 
   const els = {};       // заполняется в buildDom()
   const rows = new Map(); // индекс трека → элемент строки
+  let sideListSig = '';  // подпись списка сохранённых плейлистов (для отрисовки)
 
-  function heightOf(d) { return d < HEIGHTS.length ? HEIGHTS[d] : HEIGHT_FAR; }
-  function leftOf(d) { return d < LEFTS.length ? LEFTS[d] : LEFT_FAR; }
+  // Интерполяция по дробному d: таблица узлов [0,1,2,...], далее — дальнее
+  // значение. heightAt(1) === HEIGHTS[1] — на целых совпадает со старой таблицей.
+  function tableAt(table, far, t) {
+    if (t <= 0) return table[0];
+    const i = Math.floor(t);
+    if (i >= table.length - 1) return far;
+    const f = t - i;
+    return table[i] + (table[i + 1] - table[i]) * f;
+  }
+  function heightOf(d) { return tableAt(HEIGHTS, HEIGHT_FAR, d); }
+  function leftOf(d) { return tableAt(LEFTS, LEFT_FAR, d); }
+
+  // S(k) — накопленное смещение_STACK k строк от центра: кумулятивная
+  // трапеция (heightAt + GAP) по k. При целых k воспроизводит старую
+  // раскладку computeTops (проверено: T[±1] = ±(130/2 + 56 + 2) и т.д.).
+  const Snode = [0]; // Snode[k] = S(k) для целых k = 0..MAX_D+1
+  for (let k = 1; k <= MAX_D + 1; k++) {
+    Snode[k] = Snode[k - 1] + (heightOf(k - 1) + heightOf(k)) / 2 + GAP;
+  }
+  function Sfrac(t) {
+    if (t <= 0) return 0;
+    const i = Math.floor(t);
+    if (i >= Snode.length - 1) {
+      // За пределами таблицы высота постоянна (HEIGHT_FAR): S линейна.
+      return Snode[Snode.length - 1] + (HEIGHT_FAR + GAP) * (t - (Snode.length - 1));
+    }
+    const f = t - i;
+    return Snode[i] + (heightOf(i) + heightOf(t)) / 2 * f + GAP * f;
+  }
 
   function isActive() {
     return document.body.classList.contains('main-osu') &&
@@ -79,19 +134,31 @@
 
   // ---------- строка ----------
 
+  // Сведения о треке: виджет + метакэш localStorage (объединены).
+  function metaFor(sound) {
+    const m = sound && sound.id != null && metaCache ? metaCache[sound.id] : null;
+    return {
+      title: (sound && sound.title) || (m && m.title) || '',
+      artist: (sound && sound.user && sound.user.username) || (m && m.artist) || '',
+      cover: (m && m.cover) || '',
+    };
+  }
+
   function buildRow(index) {
     const sound = sounds[index];
+    const meta = metaFor(sound);
     const row = document.createElement('div');
     row.className = 'osu-row';
     row.tabIndex = -1;
     row.setAttribute('role', 'button');
-    row.title = (sound && (sound.title || sound.permalink_url)) || '';
+    row.title = meta.title || (sound && sound.permalink_url) || '';
 
     // Фоновый слой: обложка этого трека, размытая и затемнённая.
     const bg = document.createElement('div');
     bg.className = 'osu-bg';
     bg.setAttribute('aria-hidden', 'true');
-    const candidates = coverCandidates(sound);
+    let candidates = coverCandidates(sound);
+    if (meta.cover && candidates.indexOf(meta.cover) === -1) candidates = [meta.cover].concat(candidates);
     const bgImg = makeCoverImg(candidates, () => {
       bg.replaceChildren(notePlaceholder('osu-bg-ph'));
     });
@@ -111,10 +178,10 @@
     texts.className = 'osu-texts';
     const title = document.createElement('div');
     title.className = 'osu-title';
-    title.textContent = (sound && sound.title) || (sound && sound.permalink_url) || 'Без названия';
+    title.textContent = meta.title || (sound && sound.permalink_url) || 'Без названия';
     const artist = document.createElement('div');
     artist.className = 'osu-artist';
-    artist.textContent = (sound && sound.user && sound.user.username) || '';
+    artist.textContent = meta.artist || '';
     texts.append(title, artist);
 
     row.append(bg, cover, texts);
@@ -124,79 +191,228 @@
 
   function onRowClick(index) {
     if (!sounds[index]) return;
-    setSel(index); // sel = i
-    // Включить трек — существующий публичный API плеера (не трогаем player.js).
+    // Включить именно этот трек: публичный API плеера делает widget.skip(i)
+    // (индекс в его списке widget.getSounds — тот же порядок, что у нас),
+    // затем widget.play(). playSoundById при autoplay всегда вызывает play(),
+    // а при устаревшем кэше списка сам актуализирует его у виджета.
     if (window.XSound && typeof window.XSound.playSoundById === 'function') {
       window.XSound.playSoundById(sounds[index].id, true);
     }
+    // Плавная доводка: pos идёт к target = i в цикле requestAnimationFrame.
+    setTarget(index);
+    ensureLoop();
   }
 
   // ---------- геометрия ----------
 
-  // T[k] — top строки со смещением k = i - sel от выбранной (T[0] — центральная).
-  // Считается суммой высот: вниз T[k] = T[k-1] + высота(T[k-1]) + зазор,
-  // вверх T[-k] = T[-(k-1)] - высота(-k) - зазор.
-  function computeTops() {
-    const T = new Map();
-    const center = (els.ladder.clientHeight - HEIGHTS[0]) / 2;
-    T.set(0, center);
-    let downTop = center; // top строки смещения +(k-1)
-    let upTop = center;   // top строки смещения -(k-1)
-    for (let k = 1; k <= MAX_D; k++) {
-      downTop = downTop + heightOf(k - 1) + GAP; // вниз: + высота предыдущей + зазор
-      upTop = upTop - heightOf(k) - GAP;         // вверх: - высота текущей - зазор
-      T.set(k, downTop);
-      T.set(-k, upTop);
-    }
-    return T;
-  }
-
-  // Позиционирует строки в окне [sel-MAX_D, sel+MAX_D]: создаёт недостающие,
-  // убирает лишние, выставляет top/height/left (переходы — в osu.css).
+  // Позиционирует строки вокруг дробного pos: создаёт недостающие, убирает
+  // лишние, выставляет top/height/left/фильтр/размытие. Элементы строк не
+  // пересоздаются каждый кадр — только их стили.
   function position() {
     const n = sounds.length;
-    const lo = Math.max(0, sel - MAX_D);
-    const hi = Math.min(n - 1, sel + MAX_D);
+    if (!n) { renderEmpty(); return; }
+    hideEmpty();
+
+    const lo = Math.max(0, Math.floor(pos) - MAX_D);
+    const hi = Math.min(n - 1, Math.ceil(pos) + MAX_D);
 
     for (const [index, el] of rows) {
       if (index < lo || index > hi) { el.remove(); rows.delete(index); }
     }
-    if (!n) { renderEmpty(); return; }
-    hideEmpty();
 
-    const tops = computeTops();
+    const mid = els.ladder.clientHeight / 2; // центр лесенки по высоте
     for (let i = lo; i <= hi; i++) {
       let el = rows.get(i);
       if (!el) { el = buildRow(i); rows.set(i, el); els.ladder.appendChild(el); }
-      const d = Math.abs(i - sel);
-      el.style.top = tops.get(i - sel) + 'px';
-      el.style.height = heightOf(d) + 'px';
+      const k = i - pos;            // знаковое смещение от позиции (дробное)
+      const d = Math.abs(k);        // расстояние до позиции
+      const h = heightOf(d);
+      const y = mid + Math.sign(k) * Sfrac(d); // центр строки
+      el.style.top = (y - h / 2) + 'px';
+      el.style.height = h + 'px';
       el.style.left = leftOf(d) + 'px';
-      el.classList.toggle('osu-row--sel', i === sel);
+      el.style.filter = 'brightness(' + Math.max(0.45, 1 - d * 0.15).toFixed(3) + ')';
+      // Размытие дальних строк: выше центра — у верхнего края, ниже — у нижнего.
+      // Псевдоэлемент ::after (osu.css) с backdrop-filter и mask-image.
+      el.classList.toggle('osu-row--sel', d < 0.5);
+      el.classList.toggle('osu-row--blur-top', k < -0.5);
+      el.classList.toggle('osu-row--blur-bottom', k > 0.5);
     }
   }
 
-  function setSel(next) {
-    const n = sounds.length;
-    if (!n) return;
-    const clamped = Math.max(0, Math.min(n - 1, next));
-    if (clamped === sel) return;
-    sel = clamped;
+  // ---------- добавление плейлиста (общая форма: панель слева и пустой экран) ----------
+
+  // Форма «ссылка + кнопка Загрузить». Загрузка — существующая функция
+  // window.XSPlaylists.load (home.js → window.XSound.loadPlaylist),
+  // тот же localStorage xsound.playlists — логика не дублируется.
+  function buildAddForm(onDone) {
+    const form = document.createElement('div');
+    form.className = 'osu-add-form';
+    const input = document.createElement('input');
+    input.type = 'url';
+    input.className = 'osu-url-input';
+    input.placeholder = 'Ссылка на плейлист SoundCloud';
+    input.setAttribute('aria-label', 'Ссылка на плейлист');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'glass-btn osu-load-btn';
+    btn.textContent = 'Загрузить';
+    const load = () => {
+      const url = input.value.trim();
+      if (!url) { input.focus(); return; }
+      if (window.XSPlaylists && typeof window.XSPlaylists.load === 'function') {
+        window.XSPlaylists.load(url);
+      }
+      input.value = '';
+      if (onDone) onDone();
+    };
+    btn.addEventListener('click', load);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); load(); }
+      if (e.key === 'Escape') { e.stopPropagation(); }
+    });
+    form.append(input, btn);
+    return form;
+  }
+
+  // ---------- метакэш: title/автор/обложка по ссылке плейлиста ----------
+
+  function metaKey(url) { return 'xsound.trackMeta.' + url; }
+
+  function loadMeta(url) {
+    try {
+      const obj = JSON.parse(localStorage.getItem(metaKey(url)) || '{}');
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (_) { return {}; }
+  }
+
+  // Объединение по id: пустые значения не затирают уже полученные.
+  function mergeMeta(url, list) {
+    if (!url || !Array.isArray(list)) return false;
+    const cache = loadMeta(url);
+    let changed = false;
+    for (const s of list) {
+      if (!s || s.id == null) continue;
+      const cur = cache[s.id] || (cache[s.id] = {});
+      if (s.title && !cur.title) { cur.title = String(s.title); changed = true; }
+      const artist = s.user && s.user.username;
+      if (artist && !cur.artist) { cur.artist = String(artist); changed = true; }
+      const art = s.artwork_url || (s.user && s.user.avatar_url);
+      if (art && !cur.cover) { cur.cover = String(art); changed = true; }
+    }
+    if (changed) {
+      try { localStorage.setItem(metaKey(url), JSON.stringify(cache)); } catch (_) {}
+    }
+    return changed;
+  }
+
+  function allHaveTitles(list) {
+    return Array.isArray(list) && list.length > 0 && list.every((s) => s && s.title);
+  }
+
+  // Пересоздать строки (после обновления метакэша).
+  function refreshRows() {
+    for (const el of rows.values()) el.remove();
+    rows.clear();
     position();
+  }
+
+  // После загрузки плейлиста: widget.getSounds каждые 1.5 с (до 20 раз),
+  // пока у всех треков нет title. Ответы от предыдущего плейлиста игнорируем.
+  function startMetaPolling() {
+    stopMetaPolling();
+    const url = playlistUrl;
+    if (!url) return;
+    let attempts = 0;
+    const tickMeta = () => {
+      attempts++;
+      if (playlistUrl !== url) { stopMetaPolling(); return; }
+      if (window.XSound && typeof window.XSound.getSounds === 'function') {
+        window.XSound.getSounds((list) => {
+          if (playlistUrl !== url) return; // ответ предыдущего плейлиста
+          const changed = mergeMeta(url, list);
+          if (changed) refreshRows();
+          if (allHaveTitles(list) || attempts >= META_POLL_MAX) stopMetaPolling();
+        });
+      } else if (attempts >= META_POLL_MAX) {
+        stopMetaPolling();
+      }
+    };
+    tickMeta();
+    metaPollTimer = setInterval(tickMeta, POLL_MS);
+  }
+
+  function stopMetaPolling() {
+    if (metaPollTimer) { clearInterval(metaPollTimer); metaPollTimer = null; }
+  }
+
+  // Смена плейлиста (событие xsound:track от player.js): новый кэш, сброс
+  // прокрутки, запуск добора названий.
+  function onTrackEvent(e) {
+    const d = e.detail;
+    if (!d || !d.playlistUrl || d.playlistUrl === playlistUrl) return;
+    playlistUrl = d.playlistUrl;
+    metaCache = loadMeta(playlistUrl);
+    pos = 0;
+    target = 0;
+    wheelAcc = 0;
+    refreshRows();
+    startMetaPolling();
+  }
+
+  // ---------- панель слева:saved-плейлисты ----------
+
+  function savedPlaylists() {
+    return window.XSPlaylists && typeof window.XSPlaylists.list === 'function'
+      ? window.XSPlaylists.list() : [];
+  }
+
+  function renderSideList() {
+    if (!els.sideList) return;
+    const list = savedPlaylists();
+    const sig = list.map((p) => p && p.url).join('|');
+    if (sig === sideListSig) return;
+    sideListSig = sig;
+    els.sideList.replaceChildren();
+    for (const entry of list) {
+      if (!entry || !entry.url) continue;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'osu-pl-item glass-btn';
+      item.textContent = entry.title || entry.url;
+      item.title = entry.url;
+      item.addEventListener('click', () => {
+        if (window.XSPlaylists && typeof window.XSPlaylists.load === 'function') {
+          window.XSPlaylists.load(entry.url);
+        }
+      });
+      els.sideList.appendChild(item);
+    }
   }
 
   // ---------- пустой список ----------
 
+  // Плейлистов нет — вместо надписи показываем по центру форму
+  // «ссылка + Загрузить»; есть — короткая подсказка.
   function renderEmpty() {
     if (els.empty) return;
     els.empty = document.createElement('div');
     els.empty.className = 'osu-empty';
-    els.empty.textContent = 'Загрузите плейлист — треки появятся здесь лесенкой.';
+    if (!savedPlaylists().length) {
+      els.empty.appendChild(buildAddForm(refreshEmpty));
+    } else {
+      els.empty.textContent = 'Выберите плейлист слева — треки появятся здесь лесенкой.';
+    }
     els.ladder.appendChild(els.empty);
   }
 
   function hideEmpty() {
     if (els.empty) { els.empty.remove(); els.empty = null; }
+  }
+
+  function refreshEmpty() {
+    hideEmpty();
+    if (!sounds.length) renderEmpty();
   }
 
   // ---------- список треков ----------
@@ -206,6 +422,10 @@
     return list.map((s) => (s && s.id != null ? s.id : '?')).join(',');
   }
 
+  function clampTarget(t) {
+    return Math.max(0, Math.min(Math.max(0, sounds.length - 1), t));
+  }
+
   function syncList(list) {
     const sig = signature(list);
     if (sig === listSig) return;
@@ -213,7 +433,8 @@
     sounds = Array.isArray(list) ? list : [];
     for (const el of rows.values()) el.remove();
     rows.clear();
-    if (sel >= sounds.length) sel = Math.max(0, sounds.length - 1);
+    pos = Math.max(0, Math.min(sounds.length - 1, pos));
+    target = clampTarget(target);
     position();
   }
 
@@ -222,8 +443,10 @@
   // останавливает опрос, когда вид скрыт.
   function startPolling() {
     stopPolling();
+    renderSideList();
     pollTimer = setInterval(() => {
       if (!isActive()) { stopPolling(); return; }
+      renderSideList();
       if (window.XSound && typeof window.XSound.getSounds === 'function') {
         window.XSound.getSounds((list) => syncList(list));
       } else {
@@ -240,12 +463,36 @@
 
   function onWheel(e) {
     if (!isActive()) return;
+    // Над панелью слева (список плейлистов) — отдаём колесо нативной прокрутке.
+    if (e.target && e.target.closest && e.target.closest('#osu-side')) return;
     e.preventDefault(); // страница не прокручивается
     if (e.deltaY === 0) return;
+    // Суммируем deltaY: каждые 100 единиц — один щелчок, target ± 1 за щелчок.
+    wheelAcc += e.deltaY;
+    const clicks = Math.trunc(wheelAcc / WHEEL_CLICK_UNITS);
+    if (clicks === 0) return;
+    wheelAcc -= clicks * WHEEL_CLICK_UNITS;
+    const dir = clicks > 0 ? 1 : -1;
     const now = Date.now();
-    if (now - lastWheel < WHEEL_THROTTLE_MS) return; // не чаще раза в 80 мс
+    // Щелчки чаще чем раз в 80 мс — копим boost.
+    if (lastWheel && now - lastWheel < BOOST_GAP_MS) boostCount += Math.abs(clicks);
     lastWheel = now;
-    setSel(sel + (e.deltaY > 0 ? 1 : -1));
+    boostDir = dir;
+    target = clampTarget(target + clicks);
+    // Через 150 мс после последнего щелчка добавим ещё 1-4 трека.
+    if (boostTimer) clearTimeout(boostTimer);
+    boostTimer = setTimeout(applyBoost, BOOST_DELAY_MS);
+    ensureLoop();
+  }
+
+  function applyBoost() {
+    boostTimer = null;
+    if (boostCount > 0 && isActive()) {
+      const extra = 1 + Math.floor(Math.random() * 4); // 1-4 трека
+      target = clampTarget(target + boostDir * extra);
+    }
+    boostCount = 0;
+    ensureLoop();
   }
 
   function onKeydown(e) {
@@ -257,7 +504,31 @@
     const modal = document.getElementById('settings-modal');
     if (modal && modal.classList.contains('open')) return;
     e.preventDefault();
-    setSel(sel + (e.key === 'ArrowDown' ? 1 : -1));
+    // Стрелка двигает target ровно на один трек.
+    target = clampTarget(target + (e.key === 'ArrowDown' ? 1 : -1));
+    ensureLoop();
+  }
+
+  // ---------- цикл requestAnimationFrame (инерция) ----------
+
+  function ensureLoop() {
+    if (rafId == null) rafId = requestAnimationFrame(tick);
+  }
+
+  function tick() {
+    rafId = null;
+    if (!isActive()) {
+      pos = Math.max(0, Math.min(Math.max(0, sounds.length - 1), Math.round(pos)));
+      target = pos;
+      position();
+      return;
+    }
+
+    target = clampTarget(target);
+    pos += (target - pos) * 0.12;
+    if (Math.abs(target - pos) < 0.001) pos = target;
+    position();
+    if (pos !== target) ensureLoop();
   }
 
   // Смена вида (body.main-osu) запускает/останавливает опрос списка.
@@ -276,9 +547,38 @@
     els.screen.id = 'osu-screen';
     els.screen.setAttribute('aria-label', 'Вид главная «Осу»');
 
+    // Левая панель: кнопка «Добавить плейлист» (открывает форму) и список.
+    els.side = document.createElement('div');
+    els.side.id = 'osu-side';
+    const sideTitle = document.createElement('h2');
+    sideTitle.className = 'osu-side-title';
+    sideTitle.textContent = 'Плейлисты';
+    els.addBtn = document.createElement('button');
+    els.addBtn.type = 'button';
+    els.addBtn.className = 'glass-btn osu-add-btn';
+    els.addBtn.textContent = 'Добавить плейлист';
+    els.addForm = document.createElement('div');
+    els.addForm.className = 'osu-add-form';
+    els.addForm.hidden = true;
+    els.addForm.appendChild(buildAddForm(() => {
+      els.addForm.hidden = true;
+      renderSideList();
+      refreshEmpty();
+    }));
+    els.addBtn.addEventListener('click', () => {
+      els.addForm.hidden = !els.addForm.hidden;
+      if (!els.addForm.hidden) {
+        const input = els.addForm.querySelector('input');
+        if (input) input.focus();
+      }
+    });
+    els.sideList = document.createElement('div');
+    els.sideList.id = 'osu-side-list';
+    els.side.append(sideTitle, els.addBtn, els.addForm, els.sideList);
+
     els.ladder = document.createElement('div');
     els.ladder.id = 'osu-ladder';
-    els.screen.appendChild(els.ladder);
+    els.screen.append(els.side, els.ladder);
 
     document.body.appendChild(els.screen);
   }
@@ -287,6 +587,7 @@
     buildDom();
     els.screen.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKeydown);
+    document.addEventListener('xsound:track', onTrackEvent);
     window.addEventListener('resize', () => { if (isActive()) position(); });
     watchBodyClass();
     if (isActive()) startPolling();

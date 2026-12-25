@@ -465,22 +465,46 @@
     onLoadClicked();
   }
 
-  // Заиграть трек по id, если он есть в списке виджета. autoplay — начать сразу.
-  // Возвращает true, если трек найден и переключение отправлено.
-  function playSoundById(id, autoplay) {
-    if (!widget || id == null) return false;
+  // Индекс трека в текущем кэше списка виджета (-1 если нет).
+  function findSoundIndex(id) {
     for (let i = 0; i < sounds.length; i++) {
       const sound = sounds[i];
-      if (sound && sound.id === id) {
-        currentSoundId = id;
-        markCurrentRow();
-        widget.skip(i);
-        if (autoplay && !isPlaying) widget.play();
-        // Запасной вариант: если виджет не пришлёт событие, обновим состояние сами.
-        setTimeout(() => { if (widget) refreshCurrentSound(); }, 1200);
-        return true;
-      }
+      if (sound && sound.id === id) return i;
     }
+    return -1;
+  }
+
+  // Переключение виджета на трек с индексом i (функция переключения треков).
+  function startSoundAt(i, autoplay) {
+    currentSoundId = sounds[i] && sounds[i].id;
+    markCurrentRow();
+    widget.skip(i);
+    // Всегда play() при autoplay: флаг isPlaying может устареть (например,
+    // после FINISH, когда виджет не перешёл к следующему треку), и условный
+    // вызов play() оставлял трек загруженным, но без звука — «клик не работал».
+    if (autoplay) widget.play();
+    // Запасной вариант: если виджет не пришлёт событие, обновим состояние сами.
+    setTimeout(() => { if (widget) refreshCurrentSound(); }, 1200);
+  }
+
+  // Заиграть трек по id, если он есть в списке виджета. autoplay — начать сразу.
+  // Возвращает true, если трек найден в кэше и переключение отправлено.
+  function playSoundById(id, autoplay) {
+    if (!widget || id == null) return false;
+    const i = findSoundIndex(id);
+    if (i >= 0) { startSoundAt(i, autoplay); return true; }
+    // Трека нет в кэше: список мог устареть (виджет знает его лучше нас).
+    // Актуализируем список у виджета и один раз повторяем переключение —
+    // клик по строке «Осу» обязан включить именно этот трек.
+    widget.getSounds((list) => {
+      if (!widget) return;
+      if (Array.isArray(list) && list.length) {
+        sounds = list;
+        renderTrackList();
+      }
+      const j = findSoundIndex(id);
+      if (j >= 0) startSoundAt(j, autoplay);
+    });
     return false;
   }
 
