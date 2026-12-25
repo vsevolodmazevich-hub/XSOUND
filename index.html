@@ -35,7 +35,7 @@
     </div>
   </div>
 </div>
-<aside id="drawer" aria-label="Плейлист">
+<aside id="drawer" aria-label="Плейлист и свои файлы">
   <h1>XSOUND</h1>
   <div class="row">
     <input id="playlist-url" type="text" placeholder="Ссылка на плейлист SoundCloud">
@@ -46,6 +46,20 @@
   </div>
   <div id="status"></div>
   <div id="track-list"></div>
+  <div class="local-section">
+    <div class="local-d8-label">Мои файлы</div>
+    <div class="row">
+      <input id="local-files-input" type="file" accept=".mp3,audio/mpeg" multiple hidden>
+      <button id="local-pick-btn" class="glass-btn" title="Выбрать MP3-файлы">Выбрать MP3</button>
+      <label class="switch" title="8D — объёмное панорамирование (только для своих файлов)">
+        <input id="d8-toggle" type="checkbox" disabled>
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+      </label>
+      <span id="d8-caption" class="local-caption" hidden>только для своих файлов</span>
+    </div>
+    <div id="local-status" class="status"></div>
+    <div id="local-list"></div>
+  </div>
 </aside>
 
 <main id="stage">
@@ -90,6 +104,7 @@
 <script src="settings.js"></script>
 <script src="lyrics.js"></script>
 <script src="player.js"></script>
+<script src="local.js"></script>
 <script src="home.js"></script>
 </body>
 </html>

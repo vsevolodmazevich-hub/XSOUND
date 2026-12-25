@@ -458,7 +458,13 @@
     widget.getSounds((list) => callback(Array.isArray(list) ? list : []));
   }
 
-  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds };
+  // Пауза виджета SoundCloud — для local.js («Мои файлы»: при игре своего
+  // MP3 виджет ставится на паузу, воспроизведение не перекрывается).
+  function pauseWidget() {
+    if (widget && isPlaying) widget.pause();
+  }
+
+  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget };
 
   function init() {
     wireControls();

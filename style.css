@@ -475,6 +475,48 @@ body:not(.no-lyrics) .row.controls #time {
   cursor: default;
 }
 
+/* «Мои файлы» (внутри #drawer): заголовок секции, список своих MP3,
+   переключатель «8D» и подпись. Строки списка переиспользуют .track-row. */
+
+.local-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+}
+
+.local-d8-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.local-caption {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#local-status {
+  min-height: 0;
+}
+
+#local-list {
+  max-height: 160px;
+  overflow-y: auto;
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+  padding: 6px;
+}
+
+#local-list:empty {
+  display: none;
+}
+
 /* Правая колонка: текст трека, во всю высоту */
 
 .ly-line {

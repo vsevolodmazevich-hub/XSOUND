@@ -1,5 +1,39 @@
 # STATUS.md — XSOUND
 
+## Готово (текущий заход — «Мои файлы»: локальные MP3 и режим «8D»)
+
+- **local.js** (новый файл): раздел «Мои файлы» в выдвижной панели.
+  - Выбор MP3 (`<input type="file" accept=".mp3,audio/mpeg" multiple>`,
+    кнопка «Выбрать MP3»): файлы добавляются в список (строкиreuse
+    класса .track-row), клик/Enter/Space запускает трек; повторный клик
+    по играющему — пауза/продолжение. Проигрывание — через HTMLAudioElement
+    (один элемент, object URL через URL.createObjectURL).
+  - Переключатель «8D»: Web Audio API — MediaElementAudioSourceNode →
+    StereoPannerNode → destination. Панорама модулируется LFO:
+    OscillatorNode (sine, частота 1/8 Гц — период 8 секунд) через GainNode
+    (gain 1) подключается к параметру pan: плавное движение слева направо
+    и обратно. Граф создаётся лениво (при первом включении «8D»), AudioContext
+    возобновляется по жесту пользователя; при выключении LFO останавливается,
+    pan = 0. Без Web Audio переключатель выключается с сообщением в статусе.
+  - Взаимное исключение со SoundCloud: при старте своего MP3 вызывается
+    window.XSound.pauseWidget() (виджет на паузу); при событии документа
+    xsound:playing {playing:true} свой трек ставится на паузу.
+  - Когда играет трек SoundCloud, переключатель «8D» неактивен и виден
+    подпись «только для своих файлов» (состояние отслеживается по
+    xsound:playing; без своих файлов переключатель тоже неактивен).
+- **index.html**: в #drawer после #track-list добавлена секция «Мои файлы»
+  (#local-files-input, #local-pick-btn, #d8-toggle в switch-разметке,
+  #d8-caption, #local-status, #local-list); подключён
+  <script src="local.js"> после player.js; aria-label панели обновлён.
+- **player.js** (только добавление, контролы и события не менялись): в
+  публичный API window.XSound добавлен pauseWidget() — пауза виджета
+  SoundCloud (используется local.js при игре своего MP3).
+- **style.css**: стили .local-section/.local-d8-label/.local-caption,
+  #local-status и #local-list (строки списка переиспользуют .track-row).
+- **main.js**: проверен — сервер отдаёт любой файл из корня проекта,
+  MIME_TYPES содержит '.js' (text/javascript; charset=utf-8), поэтому
+  local.js отдаётся без изменений в main.js.
+
 ## Готово (текущий заход — обложки карточек «Мои плейлисты»)
 
 - **home.js** (логика плеера не менялась):
