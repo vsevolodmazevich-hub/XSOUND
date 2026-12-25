@@ -1,5 +1,20 @@
 # STATUS.md — XSOUND
 
+## Готово (анимация клика по строке «Осу»)
+
+- **osu.js**: клик по строке лесенки — включается трек, строка доводится
+  до кликнутой (target = clampTarget(index)), затем анимация 0.35 с:
+  выбранная строка scale(1.05), остальные translateX(140px) + opacity 0.
+  Через 350 мс добавляется body.karaoke-open (открывается экран плеера,
+  слой «Осу» скрывается: visibility:hidden, pointer-events:none — уже есть
+  в osu.css). MutationObserver на class body ловит снятие karaoke-open
+  (кнопка «назад» в home.js или Esc) и запускает resetAnimation() —
+  строки плавно возвращаются на место, возврат на тот же трек.
+  Воспроизведение (player.js) не менялось.
+- **osu.css**: добавлено плавное появление экрана плеера —
+  body.karaoke-open #stage { animation: osu-player-in 0.35s ease-out }.
+- **home.js**: не менялся (Esc и кнопка «назад» уже работают).
+
 ## Готово (добор названий треков без title через /meta)
 
 - **main.js**: новый маршрут `/meta?id=ЧИСЛО` (только цифры, иначе 400) —

@@ -58,6 +58,10 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   плейлистов нет — по центру вместо надписи показывается та же форма.
   #settings-btn при body.main-osu поднят position:fixed (z-index 15),
   #osu-screen имеет непрозрачную подложку var(--panel).
+  Клик по строке: включение трека, доводка target к кликнутому, анимация
+  0.35 с (выбранная scale 1.05, остальные translateX 140px + opacity 0),
+  затем body.karaoke-open; MutationObserver при снятии karaoke-open
+  (кнопка «назад»/Esc) вызывает resetAnimation — возврат на тот же трек.
 - **settings.js** — настройки: темы (xsound.theme: cover/black/light/neon,
   через body[data-theme] + CSS-переменные в style.css), акцентные цвета из
   обложки (xsound.artColors: canvas 32×32 → два насыщенных цвета →

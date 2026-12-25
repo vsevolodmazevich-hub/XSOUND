@@ -1,4 +1,4 @@
-// osu.js — XSOUND: вид главной «Осу».
+// osu.js — XSOUND: главный экран «Осу».
 //
 // Альтернативный вид главного экрана (выбор в настройках: «Вид главной» —
 // «Карточки» или «Осу», сохраняется в localStorage xsound.mainView, см. settings.js).
@@ -63,6 +63,11 @@
   let playlistUrl = '';  // ссылка текущего плейлиста (для кэша метаданных)
   let metaCache = null;  // {id: {title, artist, cover}} — кэш по ссылке плейлиста
 
+  // Анимация: клик по строке → анимация → экран плеера
+  let animating = false;        // анимация идёт (строки заблокированы)
+  let lastClickedIndex = -1;    // индекс строки, по которой кликнули
+  let clickAnimationTimer = null;
+
   // Добор названий через /meta?id= (oembed): очередь и защита от спама.
   const metaById = loadJsonLocal('xsound.meta.byId') || {}; // глобальный кэш по id
   const metaQueue = [];                 // id, ожидающие запроса (видимые — в начале)
@@ -95,7 +100,7 @@
   function heightOf(d) { return tableAt(HEIGHTS, HEIGHT_FAR, d); }
   function leftOf(d) { return tableAt(LEFTS, LEFT_FAR, d); }
 
-  // S(k) — накопленное смещение_STACK k строк от центра: кумулятивная
+  // S(k) — накопленное смещение k строк от центра: кумулятивная
   // трапеция (heightAt + GAP) по k. При целых k воспроизводит старую
   // раскладку computeTops (проверено: T[±1] = ±(130/2 + 56 + 2) и т.д.).
   const Snode = [0]; // Snode[k] = S(k) для целых k = 0..MAX_D+1
@@ -317,18 +322,65 @@
     return row;
   }
 
+  // Клик по строке: трек включается (плеер не трогаем), выбранная строка
+  // чуть увеличивается, остальные уезжают вправо и гаснут за 0.35 с, затем
+  // открывается экран плеера (body.karaoke-open). Лесенка доводится до
+  // кликнутого трека (target = i), чтобы возврат возвращал на него же.
   function onRowClick(index) {
     if (!sounds[index]) return;
-    // Включить именно этот трек: публичный API плеера делает widget.skip(i)
-    // (индекс в его списке widget.getSounds — тот же порядок, что у нас),
-    // затем widget.play(). playSoundById при autoplay всегда вызывает play(),
-    // а при устаревшем кэше списка сам актуализирует его у виджета.
+
+    // 1. Включить именно этот трек (публичный API плеера, логика не меняется)
     if (window.XSound && typeof window.XSound.playSoundById === 'function') {
       window.XSound.playSoundById(sounds[index].id, true);
     }
-    // Плавная доводка: pos идёт к target = i в цикле requestAnimationFrame.
-    setTarget(index);
+
+    // 2. Доводка лесенки к кликнутому треку (плавная, как при прокрутке)
+    target = clampTarget(index);
     ensureLoop();
+
+    // 3. Анимация исчезновения лесенки, затем экран плеера
+    if (animating) return;
+    animating = true;
+    lastClickedIndex = index;
+    animateLadderClick(index);
+    clickAnimationTimer = setTimeout(() => {
+      clickAnimationTimer = null;
+      document.body.classList.add('karaoke-open');
+    }, 350);
+  }
+
+  // Выбранная строка чуть увеличивается; остальные уезжают вправо и гаснут
+  // (переходы 0.35 с — инлайн, чтобы не мешать обычным переходам строк).
+  function animateLadderClick(index) {
+    for (const [i, el] of rows) {
+      el.style.transition = 'transform 0.35s ease-out, opacity 0.35s ease-out';
+      if (i === index) {
+        el.style.transform = 'scale(1.05)';
+        el.style.opacity = '1';
+      } else {
+        el.style.transform = 'translateX(140px)';
+        el.style.opacity = '0';
+      }
+    }
+  }
+
+  // Возврат лесенки: строки плавно возвращаются на место обратной анимацией.
+  // Вызывается при снятии body.karaoke-open (кнопка «назад» или Esc).
+  function resetAnimation() {
+    if (clickAnimationTimer) {
+      clearTimeout(clickAnimationTimer);
+      clickAnimationTimer = null;
+    }
+    for (const el of rows.values()) {
+      el.style.transition = 'transform 0.35s ease-out, opacity 0.35s ease-out';
+      el.style.transform = '';
+      el.style.opacity = '';
+    }
+    animating = false;
+    lastClickedIndex = -1;
+    setTimeout(() => {
+      for (const el of rows.values()) el.style.transition = '';
+    }, 350);
   }
 
   // ---------- геометрия ----------
@@ -668,9 +720,17 @@
     if (pos !== target) ensureLoop();
   }
 
-  // Смена вида (body.main-osu) запускает/останавливает опрос списка.
+  // Смена вида (body.main-osu) запускает/останавливает опрос списка;
+  // снятие body.karaoke-open (кнопка «назад» или Esc) запускает обратную
+  // анимацию лесенки — возврат на тот же трек.
   function watchBodyClass() {
+    let wasKaraoke = false;
     const observer = new MutationObserver(() => {
+      const kar = document.body.classList.contains('karaoke-open');
+      if (kar !== wasKaraoke) {
+        wasKaraoke = kar;
+        if (!kar && animating) resetAnimation();
+      }
       if (isActive()) startPolling();
       else stopPolling();
     });
