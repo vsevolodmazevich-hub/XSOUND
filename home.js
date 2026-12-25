@@ -83,15 +83,13 @@
     }
   }
 
-  // Кандидаты обложки: сначала размер -t500x500, затем исходный URL.
-  function coverCandidates(artwork) {
-    const url = artwork ? String(artwork) : '';
-    if (!url) return [];
-    const small = url.replace('-large', '-t500x500');
-    const list = [];
-    if (small !== url) list.push(small);
-    list.push(url);
-    return list;
+  // Кандидаты обложки — общая функция из player.js (window.XSound.pickCover):
+  // artwork_url, иначе user.avatar_url, иначе пусто (значит «нота»);
+  // вариант -t500x500 первым, при img.onerror — исходный URL.
+  function coverCandidates(src) {
+    return window.XSound && typeof window.XSound.pickCover === 'function'
+      ? window.XSound.pickCover(src)
+      : [];
   }
 
   function notePlaceholder() {

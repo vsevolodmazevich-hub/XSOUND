@@ -142,6 +142,26 @@
 
   // ---------- состояние UI ----------
 
+  // Единый выбор обложки (используется и в home.js через window.XSound.pickCover):
+  // artwork_url трека, иначе user.avatar_url автора, иначе пусто (значит «нота»).
+  // Возвращает кандидатов: вариант -t500x500 первым, затем исходный URL.
+  // Принимает объект sound или готовую строку-ссылку.
+  function coverCandidates(src) {
+    let base = '';
+    if (typeof src === 'string') {
+      base = src.trim();
+    } else if (src) {
+      if (src.artwork_url) base = String(src.artwork_url).trim();
+      else if (src.user && src.user.avatar_url) base = String(src.user.avatar_url).trim();
+    }
+    if (!base) return [];
+    const small = base.replace('-large', '-t500x500');
+    const list = [];
+    if (small !== base) list.push(small);
+    list.push(base);
+    return list;
+  }
+
   const ICON_PLAY = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
   const ICON_PAUSE = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
 
@@ -186,12 +206,26 @@
         a.textContent = 'Слушать на SoundCloud';
         els.scLink.appendChild(a);
       }
-      if (sound.artwork_url) {
-        const art = String(sound.artwork_url).replace('-large', '-t500x500');
-        els.bg.style.backgroundImage = 'url("' + art + '")';
-        if (els.cover.getAttribute('src') !== art) els.cover.setAttribute('src', art);
+      const candidates = coverCandidates(sound);
+      if (candidates.length) {
+        const art = candidates[0];
+        if (els.cover.getAttribute('src') !== art) {
+          // при img.onerror — исходный URL (кандидат №2)
+          els.cover.onerror = () => { if (candidates.length > 1) els.cover.src = candidates[1]; };
+          els.cover.setAttribute('src', art);
+        }
         els.cover.classList.add('has-art');
+        // Фон: сначала вариант -t500x500, если не грузится — исходный URL.
+        els.bg.style.backgroundImage = 'url("' + art + '")';
+        if (candidates.length > 1) {
+          const probe = new Image();
+          probe.onerror = () => {
+            els.bg.style.backgroundImage = 'url("' + candidates[1] + '")';
+          };
+          probe.src = art;
+        }
       } else {
+        els.cover.onerror = null;
         els.cover.classList.remove('has-art');
         els.cover.removeAttribute('src');
       }
@@ -200,7 +234,7 @@
         id: sound.id != null ? sound.id : null,
         title: sound.title || '',
         artist: (sound.user && sound.user.username) ? sound.user.username : '',
-        artwork: sound.artwork_url ? String(sound.artwork_url).replace('-large', '-t500x500') : '',
+        artwork: candidates.length ? candidates[0] : '',
         duration: sound.duration || 0,
         permalink: sound.permalink_url || '',
         playlistUrl: lastPlaylistUrl,
@@ -464,7 +498,7 @@
     if (widget && isPlaying) widget.pause();
   }
 
-  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget };
+  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget, pickCover: coverCandidates };
 
   function init() {
     wireControls();
