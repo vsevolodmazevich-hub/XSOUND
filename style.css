@@ -1,8 +1,10 @@
-/* style.css — XSOUND: две колонки, стеклянные панели, акцент #ff5500.
+/* style.css — XSOUND: стеклянные панели, акцент #ff5500.
    Режим с текстом (на body нет no-lyrics): обложка слева, текст справа,
-   контролы панелью во всю ширину внизу; кнопки #drawer-toggle и
-   #settings-btn живут внутри этой панели справа. Режим без текста
-   (body.no-lyrics) сохранён как раньше. */
+   контролы панелью во всю ширину внизу. Режим без текста
+   (body.no-lyrics): #lyrics скрыт, панель контролов — одна строка
+   фиксированной ширины по центру окна. В обоих режимах кнопки
+   #drawer-toggle/#settings-btn лежат в панели контролов после
+   громкости, в обёртке .controls-corner (без position/transform). */
 
 :root {
   color-scheme: dark;
@@ -208,7 +210,9 @@ body {
 
 #sc-link a:hover { text-decoration: underline; }
 
-/* Панель контролов — liquid glass, во всю ширину внизу */
+/* Панель контролов — liquid glass, во всю ширину внизу.
+   flex-wrap: wrap — если элементы не помещаются, они переносятся
+   на вторую строку вместо наложения друг на друга. */
 
 .row.controls {
   background: var(--glass);
@@ -217,6 +221,7 @@ body {
   box-shadow: var(--glass-shadow);
   border-radius: 20px;
   padding: 10px 14px;
+  flex-wrap: wrap;
 }
 
 /* Режим с текстом: панель контролов растягивается на всю ширину окна
@@ -254,7 +259,6 @@ body:not(.no-lyrics) .row.controls {
   grid-area: controls;
   width: 100%;
   flex: none;
-  flex-wrap: nowrap; /* на всю ширину окна перенос не нужен */
 }
 
 .row {
@@ -326,16 +330,19 @@ button svg { display: block; fill: currentColor; }
 /* Контролы */
 
 #seek {
-  flex: 1;
+  flex: 1 1 120px; /* сжимается до 120px, дальше перенос на новую строку */
+  min-width: 0;
   accent-color: var(--accent);
 }
 
 #volume {
+  flex: none;
   width: 110px;
   accent-color: var(--accent);
 }
 
 #time {
+  flex: none;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -401,30 +408,33 @@ body.drawer-open #drawer { transform: translateX(0); }
   letter-spacing: 8px;
 }
 
-/* Режим без текста: кнопки как раньше — fixed в углах экрана,
-   вне потока, поэтому в панели контролов не участвуют. */
+/* Кнопки #drawer-toggle/#settings-btn в обоих режимах живут внутри
+   панели контролов (в обёртке .controls-corner, после громкости).
+   Никакого position:absolute/fixed, top/right/bottom/left, transform
+   и отрицательных margin — только flex-раскладка. */
 
-body.no-lyrics #drawer-toggle {
-  position: fixed;
-  top: 24px;
-  right: 24px;
-  z-index: 30;
+.controls-corner {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
+body.no-lyrics #drawer-toggle,
 body.no-lyrics #settings-btn {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 30;
+  flex: none; /* кнопки не сжимаются */
 }
 
 /* Режим с текстом: #drawer-toggle/#settings-btn лежат внутри
    .row.controls (см. index.html) — прижаты к правому краю панели
-   через margin-left:auto; position:fixed/absolute им не нужен. */
+   через margin-left:auto; position:fixed/absolute им не нужен.
+   flex:none — чтобы кнопки не сжимались и не перекрывались. */
 
 body:not(.no-lyrics) .row.controls #drawer-toggle,
-body:not(.no-lyrics) .row.controls #settings-btn {
-  margin-left: auto;
+body:not(.no-lyrics) .row.controls #settings-btn,
+body:not(.no-lyrics) .row.controls button,
+body:not(.no-lyrics) .row.controls #time {
   flex: none;
 }
 
@@ -495,8 +505,11 @@ body.no-lyrics #lyrics { display: none; }
 body.no-lyrics #left {
   flex: 1 1 100%;
   align-items: center;
+  justify-content: center; /* содержимое по центру всего окна */
   text-align: center;
   max-width: none;
+  min-height: 0;
+  overflow: hidden; /* всё умещается по высоте, без прокрутки */
 }
 
 body.no-lyrics #cover-wrap {
@@ -507,7 +520,30 @@ body.no-lyrics #cover-wrap {
 }
 
 body.no-lyrics #track-info { max-width: 80vw; }
-body.no-lyrics .row.controls { flex-wrap: wrap; justify-content: center; }
+
+/* Режим без текста: панель контролов — одна строка фиксированной
+   ширины по центру окна; #lyrics скрыт и места не занимает. */
+
+body.no-lyrics .row.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(1100px, calc(100vw - 48px));
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  flex: none;
+}
+
+body.no-lyrics #seek {
+  flex: 1;
+  min-width: 120px;
+}
+
+body.no-lyrics #volume {
+  width: 110px;
+  flex-shrink: 0;
+  flex: none;
+}
 
 #lyrics {
   flex: 1;
