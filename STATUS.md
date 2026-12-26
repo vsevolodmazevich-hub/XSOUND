@@ -1,5 +1,21 @@
 # STATUS.md — XSOUND
 
+## Готово (панель контролов при виде «Осу»)
+
+- **osu.js**: в watchBodyClass() добавлен body.view-osu — класс ставится
+  на body, когда лесенка реально показана (isActive()), снимается при
+  переходе в плеер (karaoke-open) и в другие виды. sync() вызывается
+  сразу при init и на каждое изменение class у body (MutationObserver
+  самосинхронен: toggle одного класса не зацикливает наблюдателя).
+- **osu.css**: в конце — правила body.view-osu .row.controls:
+  position:fixed; left:50%; transform:translateX(-50%); bottom:110px;
+  width:min(1320px, calc(100vw - 48px)); margin:0; box-sizing:border-box;
+  z-index:12 (выше #osu-screen 10 и .row.controls 11); flex:none.
+  Отдельно body.view-osu .row.controls #seek { flex:1 } — перемотка
+  растянута. Селекторы специфичнее правил style.css для обоих режимов
+  (no-lyrics и с текстом), поэтому не перебиваются. Воспроизведение и
+  другие виды не затронуты.
+
 ## Готово (кнопка списка объединена с шестерёнкой в одну)
 
 - **index.html**: #drawer — единая боковая панель с вкладками

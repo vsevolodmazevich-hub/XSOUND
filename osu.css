@@ -285,3 +285,32 @@ body.karaoke-open #stage {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* ---------- панель контролов при виде «Осу» ---------- */
+
+/* Класс body.view-osu вешает osu.js, когда лесенка реально показана
+   (main-osu и не karaoke-open); при переходе в плеер он снимается, и
+   панель возвращается к обычным правилам style.css. Здесь панель
+   фиксируется по центру внизу окна и приподнята над лесенкой.
+   Селекторы намеренно специфичнее правил style.css (body.view-osu
+   .row.controls перебивает и body:not(.no-lyrics) .row.controls,
+   и body.no-lyrics .row.controls): position/z-index шире, а width и
+   flex переопределяются тем же числом классов. */
+
+body.view-osu .row.controls {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 110px;
+  width: min(1320px, calc(100vw - 48px));
+  margin: 0;
+  box-sizing: border-box;
+  z-index: 12; /* выше #osu-screen (10) и обычного .row.controls (11) */
+  flex: none;
+}
+
+/* Перемотка растянута на всю свободную ширину панели. */
+body.view-osu .row.controls #seek {
+  flex: 1;
+  min-width: 120px;
+}

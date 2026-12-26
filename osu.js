@@ -118,6 +118,9 @@
     return Snode[i] + (heightOf(i) + heightOf(t)) / 2 * f + GAP * f;
   }
 
+  // Класс body.view-osu: лесенка реально показана. Ставится/снимается
+  // в watchBodyClass() — единственный источник для CSS (osu.css): при
+  // body.view-osu панель .row.controls фиксируется по центру внизу окна.
   function isActive() {
     return document.body.classList.contains('main-osu') &&
       !document.body.classList.contains('karaoke-open');
@@ -724,15 +727,20 @@
   // анимацию лесенки — возврат на тот же трек.
   function watchBodyClass() {
     let wasKaraoke = false;
-    const observer = new MutationObserver(() => {
+    const sync = () => {
       const kar = document.body.classList.contains('karaoke-open');
       if (kar !== wasKaraoke) {
         wasKaraoke = kar;
         if (!kar && animating) resetAnimation();
       }
+      // body.view-osu — только когда лесенка показана: ставится при
+      //isActive(), снимается при переходе в плеер/другие виды.
+      document.body.classList.toggle('view-osu', isActive());
       if (isActive()) startPolling();
       else stopPolling();
-    });
+    };
+    sync();
+    const observer = new MutationObserver(sync);
     observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 

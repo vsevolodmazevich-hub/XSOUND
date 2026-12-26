@@ -97,6 +97,10 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   body.karaoke-open; #osu-side — левая панель плейлистов; #osu-ladder
   flex-остаток справа; .osu-row position:absolute right:0, transition
   top/height/left 0.2s, фоновый слой blur(14px) brightness(0.45)).
+  Класс body.view-osu ставится на body при показанной лесенке и снимается
+  в плеере/других видах (osu.js, watchBodyClass). При нём osu.css
+  фиксирует .row.controls по центру внизу (fixed, bottom:110px,
+  width min(1320px, calc(100vw - 48px)), z-index 12), #seek flex:1.
 
 ## Документация
 
