@@ -144,8 +144,27 @@
     return hint;
   }
 
+  // Выбор сохранённых плейлистов в панели (вкладка «Треки»): тот же
+  // список, что и на главной. Синхронизируется из renderPlaylists().
+  function syncDrawerPlaylists() {
+    const sel = document.getElementById('drawer-playlists');
+    const row = document.getElementById('drawer-playlists-row');
+    if (!sel || !row) return;
+    row.hidden = playlists.length === 0;
+    sel.replaceChildren();
+    for (const entry of playlists) {
+      if (!entry || !entry.url) continue;
+      const opt = document.createElement('option');
+      opt.value = entry.url;
+      opt.textContent = entry.title || playlistTitle(entry.url);
+      sel.appendChild(opt);
+    }
+    if (lastPlaylistUrl) sel.value = lastPlaylistUrl;
+  }
+
   function renderPlaylists() {
     els.playlistsRow.replaceChildren();
+    syncDrawerPlaylists();
     if (!playlists.length) {
       els.playlistsRow.appendChild(emptyHint('Плейлисты появятся здесь, как только вы загрузите первый.'));
       return;
@@ -472,6 +491,15 @@
   function wireEvents() {
     document.addEventListener('xsound:track', onTrackEvent);
     document.addEventListener('xsound:playing', onPlayingEvent);
+
+    // Выбор сохранённого плейлиста в панели («Треки») — открывает его,
+    // карусель/osu подхватят через свой опрос widget.getSounds.
+    const drawerSel = document.getElementById('drawer-playlists');
+    if (drawerSel) {
+      drawerSel.addEventListener('change', function () {
+        if (drawerSel.value) openPlaylist(drawerSel.value);
+      });
+    }
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && document.body.classList.contains('karaoke-open')) closeKaraoke();
     });

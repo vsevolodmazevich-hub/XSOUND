@@ -15,7 +15,8 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   429 проксируется как 429, ошибки сети — 502.
 - **index.html** — разметка: #drawer — единая боковая панель (z-index 60,
   выше всех слоёв) с вкладками .drawer-tab «Треки»/«Настройки»:
-  #panel-tracks (ввод плейлиста #playlist-url, #load-btn, #track-list,
+  #panel-tracks (select сохранённых плейлистов #drawer-playlists,
+  ввод плейлиста #playlist-url, #load-btn, #track-list,
   «Мои файлы») и #panel-settings (темы, «Вид главной», «Цвета из
   обложки»); #drawer-toggle и #settings-modal удалены. Панель
   открывается кнопкой-шестерёнкой #settings-btn в .row.controls
@@ -131,9 +132,29 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   центральная ровная и ярче, дальние темнее. Колесо (100 ед deltaY = 1
   шаг) и стрелки меняют target; pos += (target-pos)*0.12 в rAF. Клик по
   боковой центрирует, по центральной — XSound.playSoundById(id, true).
-  #carousel-now — название и автор под центральной. Список: getSounds
-  каждые 1,5 с, пока вид активен (MutationObserver). Плейлиста нет —
-  форма «ссылка + Загрузить» (XSPlaylists.load).
+  #carousel-now — название и автор под центральной. Фон вида —
+  размытая обложка центрального трека: #carousel-bg с двумя слоями
+  .carousel-bg-layer, кроссфейд 0.8 с (setBg в updateNow). Сверху по
+  центру #carousel-clock: дата и крупные часы (тик раз в секунду).
+  Верхней строки (select плейлистов, поиск, своя шестерёнка) больше
+  нет: выбор сохранённых плейлистов — в #drawer (вкладка «Треки», select
+  #drawer-playlists; синхронизирует home.js, change → openPlaylist,
+  карусель подхватывает через свой опрос getSounds). Шестерёнка —
+  существующая #settings-btn в панели плеера (body.view-carousel .
+  controls-corner больше не скрывается; панель #drawer, z-index 60,
+  выше карусели, z-index 10). Стрелки ←/→ и кнопки «назад/дальше»
+  панели плеера листают карусель к треку: событие xsound:track
+  (onTrackEvent) центрирует играющий трек; стрелки в полях ввода
+  (INPUT/TEXTAREA) не перехватываются. Форма «ссылка + Загрузить» в
+  центре (#carousel-empty) показывается только когда сохранённых
+  плейлистов нет совсем (XSPlaylists.list().length === 0).
+  Панель плеера при body.view-carousel — стеклянная «таблетка»
+  (bottom:24px по центру, width:min(900px, calc(100vw - 48px)),
+  border-radius:999px); #carousel-screen имеет padding --car-top/
+  --car-bottom (200/150px), поэтому карусель не заезжает на часы,
+  «таблетку» и плеер. Список: getSounds каждые 1,5 с, пока вид
+  активен (MutationObserver). Плейлиста нет — форма «ссылка +
+  Загрузить» (XSPlaylists.load).
 
 ## Документация
 

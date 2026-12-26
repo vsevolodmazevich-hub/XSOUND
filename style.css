@@ -381,6 +381,26 @@ input[type="text"] {
 
 input[type="text"]::placeholder { color: var(--muted); }
 
+/* Выбор сохранённых плейлистов в панели (вкладка «Треки», home.js) */
+
+#drawer-playlists {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 20px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#drawer-playlists:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 input[type="text"]:focus {
   outline: none;
   box-shadow: 0 0 0 2px var(--accent);

@@ -11,12 +11,20 @@
 // Управление: колесо мыши и стрелки ←/→ меняют target на 1; в rAF
 // pos += (target - pos) * 0.12. Клик по боковой обложке центрирует её,
 // по центральной — включает трек (window.XSound.playSoundById). Под
-// центральной обложкой — название и автор.
+// центральной обложкой — название и автор. Кнопки «назад/дальше» панели
+// плеера меняют играющий трек (событие xsound:track) — карусель сама
+// центрирует играющий трек. Стрелки в полях ввода не перехватываются.
+//
+// Фон: размытая обложка центрального трека (два слоя #carousel-bg,
+// кроссфейд 0.8 с через класс carousel-bg-layer--on). Сверху по центру
+// — дата и крупные часы #carousel-clock (обновление раз в секунду).
 //
 // Данные: window.XSound.getSounds(cb) (как в osu.js) — опрос каждые
-// 1,5 с, пока вид активен. Если плейлиста нет (список пуст и не
-// загружается), по центру показывается форма «ссылка + Загрузить»,
-// загрузка — window.XSPlaylists.load (home.js → player.js).
+// 1,5 с, пока вид активен. Форма «ссылка + Загрузить» в центре
+// показывается только когда сохранённых плейлистов нет совсем. Выбор
+// сохранённых плейлистов — в панели #drawer (вкладка «Треки»,
+// #drawer-playlists; синхронизирует home.js), выбор плейлиста
+// подхватывается каруселью через опрос getSounds.
 
 (function () {
   'use strict';
@@ -29,7 +37,7 @@
   const EASE = 0.12;          // pos += (target - pos) * 0.12
 
   let sounds = [];            // список треков текущего плейлиста
-  let target = 0;             // цель (целое)
+  let target = 0;             // цель (целое, индекс в sounds)
   let pos = 0;                // плавная позиция
   let pollTimer = null;
   let rafId = null;
@@ -52,7 +60,6 @@
       return;
     }
     sounds = next;
-    clampTarget();
     rebuildRows();
     updateEmpty();
     updateNow();
@@ -118,7 +125,8 @@
     const src = coverUrl(sounds[i]);
     if (src) img.src = src;
     row.appendChild(img);
-    row.addEventListener('click', function () { onRowClick(i); });
+    // Индекс берётся из sounds в момент клика (pos мог уехать).
+    row.addEventListener('click', function () { onRowClick(rowEls.indexOf(row)); });
     return row;
   }
 
@@ -158,6 +166,7 @@
       row.style.zIndex = String(100 - Math.round(ad * 10));
     }
     updateNow();
+    updateEmpty();
   }
 
   function animate() {
@@ -172,6 +181,36 @@
     if (rafId == null) rafId = requestAnimationFrame(animate);
   }
 
+  // ---------- фон из обложки центрального трека ----------
+
+  // Два слоя для кроссфейда: новый проявляется поверх старого.
+  let bgLayers = [];
+  let bgOn = 0;
+  let lastBgUrl = null;
+
+  function ensureBgLayers() {
+    if (bgLayers.length) return;
+    els.bg = document.createElement('div');
+    els.bg.id = 'carousel-bg';
+    for (let k = 0; k < 2; k++) {
+      const layer = document.createElement('div');
+      layer.className = 'carousel-bg-layer';
+      els.bg.appendChild(layer);
+      bgLayers.push(layer);
+    }
+    els.screen.insertBefore(els.bg, els.screen.firstChild);
+  }
+
+  function setBg(url) {
+    if (!url || url === lastBgUrl) return;
+    lastBgUrl = url;
+    const next = bgOn ^ 1;
+    bgLayers[next].style.backgroundImage = 'url("' + url + '")';
+    bgLayers[next].classList.add('carousel-bg-layer--on');
+    bgLayers[bgOn].classList.remove('carousel-bg-layer--on');
+    bgOn = next;
+  }
+
   // ---------- «что играет под центральной» ----------
 
   function updateNow() {
@@ -182,6 +221,7 @@
       const author = s.user && s.user.username ? String(s.user.username) : '';
       els.nowArtist.textContent = author;
       els.now.hidden = false;
+      setBg(coverUrl(s));
     } else {
       els.now.hidden = true;
     }
@@ -211,6 +251,22 @@
     ensureLoop();
   }
 
+  // Смена играющего трека (в т.ч. кнопки «назад/дальше» панели
+  // плеера) — карусель сама центрирует играющий трек.
+  function onTrackEvent(event) {
+    if (!isActive()) return;
+    const id = event.detail && event.detail.id;
+    if (id == null) return;
+    for (let i = 0; i < sounds.length; i++) {
+      if (sounds[i] && sounds[i].id === id) {
+        target = i;
+        clampTarget();
+        ensureLoop();
+        return;
+      }
+    }
+  }
+
   function onWheel(e) {
     if (!isActive()) return;
     e.preventDefault();
@@ -224,16 +280,20 @@
 
   function onKeydown(e) {
     if (!isActive()) return;
+    // Стрелки в полях ввода не перехватываем.
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
   }
 
-  // ---------- пустой плейлист: форма ссылки ----------
+  // ---------- пустое состояние: форма ссылки ----------
+  // Показывается только когда сохранённых плейлистов нет совсем.
 
   function updateEmpty() {
-    els.empty.hidden = sounds.length > 0;
+    const saved = (window.XSPlaylists && typeof window.XSPlaylists.list === 'function')
+      ? window.XSPlaylists.list().length : 0;
+    els.empty.hidden = saved !== 0;
   }
 
   function buildAddForm() {
@@ -261,11 +321,35 @@
     return form;
   }
 
+  // ---------- часы и дата сверху ----------
+
+  function tickClock() {
+    const now = new Date();
+    els.clockTime.textContent = now.toLocaleTimeString('ru-RU', {
+      hour: '2-digit', minute: '2-digit',
+    });
+    els.clockDate.textContent = now.toLocaleDateString('ru-RU', {
+      weekday: 'long', day: 'numeric', month: 'long',
+    });
+  }
+
   // ---------- сборка DOM ----------
 
   function buildDom() {
     els.screen = document.createElement('div');
     els.screen.id = 'carousel-screen';
+
+    ensureBgLayers();
+
+    els.clock = document.createElement('div');
+    els.clock.id = 'carousel-clock';
+    els.clockDate = document.createElement('div');
+    els.clockDate.id = 'carousel-clock-date';
+    els.clockTime = document.createElement('div');
+    els.clockTime.id = 'carousel-clock-time';
+    els.clock.append(els.clockDate, els.clockTime);
+    tickClock();
+    setInterval(tickClock, 1000);
 
     els.stage = document.createElement('div');
     els.stage.id = 'carousel-stage';
@@ -284,6 +368,11 @@
     els.empty.id = 'carousel-empty';
     els.empty.hidden = true;
     els.empty.appendChild(buildAddForm());
+
+    els.emptyTitle = document.createElement('div');
+    els.emptyTitle.className = 'carousel-empty-title';
+    els.emptyTitle.textContent = 'Плейлистов пока нет — добавьте ссылку';
+    els.empty.appendChild(els.emptyTitle);
 
     els.screen.append(els.stage, els.now, els.empty);
     document.body.appendChild(els.screen);
@@ -316,6 +405,7 @@
     buildDom();
     watchBodyClass();
     window.addEventListener('keydown', onKeydown);
+    document.addEventListener('xsound:track', onTrackEvent);
   }
 
   if (document.readyState === 'loading') {

@@ -1,7 +1,18 @@
 /* carousel.css — вид «Карусель» (#carousel-screen).
    Показывается только при body.main-carousel (переключает settings.js,
    класс view-carousel ставит carousel.js, когда вид активен). Скрыт
-   при body.karaoke-open, как #home-screen и #osu-screen. */
+   при body.karaoke-open, как #home-screen и #osu-screen.
+
+   фон при body.view-carousel: размытая обложка центрального трека
+   (src ставит carousel.js), плавная смена через кроссфейд двух слоёв.
+   Сверху по центру — дата и крупные часы (#carousel-clock, строит
+   carousel.js). Плеер внизу по центру — стеклянная «таблетка»
+   width:min(900px, 100vw - 48px). Верхней строки (выбор плейлиста,
+   поиск, шестерёнка) больше нет: шестерёнка — существующая
+   #settings-btn в панели плеера, выбор плейлистов — в #drawer
+   (вкладка «Треки»). Цвета берутся из CSS-переменных темы.
+   Карусель занимает среднюю зону и не заезжает на часы и плеер
+   (padding --car-top/--car-bottom). */
 
 body:not(.main-carousel) #carousel-screen,
 body.karaoke-open #carousel-screen {
@@ -11,31 +22,62 @@ body.karaoke-open #carousel-screen {
 }
 
 #carousel-screen {
+  --car-top: 200px;    /* запас под «таблетку», дату и крупные часы */
+  --car-bottom: 150px; /* запас под панель плеера-«таблетки» */
   position: fixed;
   inset: 0;
   z-index: 10; /* как #home-screen и #osu-screen */
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   overflow: hidden;
   background: var(--panel, #1a1a1f);
   transition: opacity 0.25s ease, visibility 0.25s ease;
+  padding-top: var(--car-top);
+  padding-bottom: var(--car-bottom);
+  box-sizing: border-box;
 }
 
-/* Вид «Карусель» заменяет главную с карточками. */
-body.main-carousel #home-screen {
-  display: none;
+/* ---------- размытый фон из обложки центрального трека ---------- */
+
+#carousel-bg {
+  position: absolute;
+  inset: -40px; /* запас, чтобы blur не давал светлый кант по краям */
+  z-index: 0;
+  pointer-events: none;
+}
+
+.carousel-bg-layer {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(48px) brightness(0.45) saturate(1.2);
+  transform: scale(1.15);
+  transition: opacity 0.8s ease;
+  opacity: 0;
+}
+
+.carousel-bg-layer--on {
+  opacity: 1;
 }
 
 /* ---------- сцена с perspektive ---------- */
 
 #carousel-stage {
   position: relative;
+  z-index: 1;
   width: 100%;
-  height: min(70vh, 620px);
+  flex: 1;
+  min-height: 0;
   perspective: 1200px;
   perspective-origin: 50% 50%;
+}
+
+/* Вид «Карусель» заменяет главную с карточками. */
+body.main-carousel #home-screen {
+  display: none;
 }
 
 .carousel-row {
@@ -67,7 +109,7 @@ body.main-carousel #home-screen {
   display: flex !important; /* layout() скрывает display, класс держит заглушку */
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--glass, rgba(255, 255, 255, 0.06));
   border-radius: 20px;
 }
 
@@ -88,10 +130,49 @@ body.main-carousel #home-screen {
     0 0 0 2px rgba(var(--accent-rgb, 255, 85, 0), 0.35);
 }
 
+.carousel-empty-title {
+  margin-bottom: 12px;
+  text-align: center;
+  font-size: 16px;
+  opacity: 0.8;
+}
+
+/* ---------- часы и дата сверху по центру ---------- */
+
+#carousel-clock {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+}
+
+#carousel-clock-date {
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+#carousel-clock-time {
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- название и автор под центральной ---------- */
 
 #carousel-now {
-  margin-top: 28px;
+  position: relative;
+  z-index: 1;
+  margin-top: 16px;
   max-width: min(70vw, 640px);
   text-align: center;
 }
@@ -122,6 +203,7 @@ body.main-carousel #home-screen {
 #carousel-empty {
   position: absolute;
   inset: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -143,12 +225,31 @@ body.main-carousel #home-screen {
   min-width: 0;
 }
 
-/* ---------- панель контролов при виде «Карусель» ---------- */
+/* ---------- панель контролов — стеклянная «таблетка» внизу ---------- */
 
 body.view-carousel .row.controls {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 20px;
+  bottom: 24px;
   z-index: 12;
+  width: min(900px, calc(100vw - 48px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  border-radius: 999px; /* «таблетка» */
 }
+
+body.view-carousel #seek {
+  flex: 1;
+  min-width: 120px;
+}
+
+body.view-carousel #volume {
+  width: 110px;
+  flex: none;
+}
+
+/* Шестерёнка #settings-btn в панели плеера видна (body.view-carousel),
+   панель настроек #drawer (z-index 60) выше карусели (z-index 10). */

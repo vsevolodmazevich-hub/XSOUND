@@ -1,5 +1,59 @@
 # STATUS.md — XSOUND
 
+## Готово (карусель: верхняя строка удалена, шестерёнка и темы починены)
+
+- **carousel.js / carousel.css**: 1) Верхняя строка (#carousel-topbar:
+  select плейлистов, поиск, своя шестерёнка) удалена вместе с кодом
+  (buildTopbar, applyFilter, filtered/filter, refreshPlaylistSelect).
+  2) Форма «ссылка + Загрузить» в центре (#carousel-empty) показывается
+  только когда сохранённых плейлистов нет совсем (XSPlaylists.list()
+  .length === 0); при наличии треков скрыта. 3) Шестерёнка —
+  существующая #settings-btn в панели плеера: правило
+  body.view-carousel .controls-corner {display:none} удалено, она
+  снова видна и кликабельна; панель #drawer (z-index 60) выше
+  карусели (z-index 10). Причина поломки: display:none на .controls-corner
+  прятал единственную рабочую шестерёнку, а её дубль #carousel-gear
+  кликался, но темы не применялись, т.к. стили topbar были захардкожены
+  (rgba(255,255,255,…)) вместо CSS-переменных темы. 4) Цвета карусели
+  теперь из переменных темы (--glass и т.п.). 5) Выбор сохранённых
+  плейлистов добавлен в панель: #panel-tracks → select #drawer-playlists
+  (index.html + style.css), синхронизирует home.js (syncDrawerPlaylists
+  из renderPlaylists), change → openPlaylist; карусель обновляется
+  своим опросом getSounds. 6) Стрелки ←/→ и кнопки «назад/дальше»
+  панели плеера листают карусель: событие xsound:track → onTrackEvent
+  центрирует играющий трек; стрелки в полях ввода (INPUT/TEXTAREA)
+  не перехватываются. Воспроизведение и другие виды не тронуты.
+
+## Готово (карусель: верхняя стеклянная «таблетка» — плейлист, поиск, шестерёнка)
+
+- **carousel.js / carousel.css**: 1) Сверху стеклянная «таблетка»
+  #carousel-topbar: select со списком сохранённых плейлистов
+  (XSPlaylists.list; change → XSPlaylists.load), поле поиска по названию
+  и автору (фильтрует карусель, старается остаться на том же треке;
+  Enter включает центральный) и шестерёнка #carousel-gear (клик
+  делегируется существующей #settings-btn → открывается панель).
+  Select обновляется, когда число плейлистов меняется (раз в 1,5 с).
+  2) Вся карусель, колесо, стрелки и клик работают по отфильтрованному
+  списку; при пустом результате — надпись «Ничего не найдено по …»
+  (.carousel-empty-title). 3) Часы опущены ниже строки (top:84px),
+  --car-top:200px. 4) Вторая шестерёнка в панели плеера скрыта
+  (body.view-carousel .controls-corner {display:none}).
+
+## Готово (карусель: размытый фон, часы, стеклянный плеер)
+
+- **carousel.js / carousel.css**: 1) Фон вида — размытая обложка
+  центрального трека: #carousel-bg с двумя слоями .carousel-bg-layer
+  (blur(48px) brightness(0.45), crossfade 0.8 с через класс
+  carousel-bg-layer--on); setBg вызывается из updateNow при смене
+  центральной обложки. 2) Сверху по центру #carousel-clock — дата
+  (toLocaleDateString ru-RU) и крупные часы (toLocaleTimeString, тик
+  раз в секунду). 3) Панель плеера при body.view-carousel —
+  стеклянная «таблетка»: fixed bottom:24px по центру, width:min(900px,
+  calc(100vw - 48px)), border-radius:999px, #seek flex:1. 4) Карусель
+  не заезжает на часы и плеер: #carousel-screen получил padding-top
+  --car-top:150px и padding-bottom --car-bottom:150px, #carousel-stage
+  — flex:1 в средней зоне. Воспроизведение и другие виды не тронуты.
+
 ## Готово (новый вид главной «Карусель»)
 
 - **carousel.js / carousel.css**: третий вариант «Вид главной» —
