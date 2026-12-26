@@ -57,12 +57,14 @@
     const next = Array.isArray(list) ? list.filter(Boolean) : [];
     if (sameIds(sounds, next)) {
       updateEmpty();
+      queueMeta();
       return;
     }
     sounds = next;
     rebuildRows();
     updateEmpty();
     updateNow();
+    queueMeta();
   }
 
   function sameIds(a, b) {
@@ -103,11 +105,16 @@
 
   // ---------- обложки-ряды ----------
 
-  function coverUrl(sound) {
-    if (!sound) return '';
-    if (sound.artwork_url) return String(sound.artwork_url);
-    if (sound.user && sound.user.avatar_url) return String(sound.user.avatar_url);
-    return '';
+  // Кандидаты обложки: общая window.XSound.pickCover (player.js) —
+  // вариант -t500x500 первым, затем исходный URL; плюс обложка из
+  // кэша /meta (window.XSMeta.lookup), если она уже есть.
+  function coverCandidates(sound) {
+    const list = (window.XSound && typeof window.XSound.pickCover === 'function')
+      ? window.XSound.pickCover(sound) : [];
+    const m = (window.XSMeta && typeof window.XSMeta.lookup === 'function')
+      ? window.XSMeta.lookup(sound && sound.id) : null;
+    if (m && m.cover && list.indexOf(m.cover) === -1) list.unshift(m.cover);
+    return list;
   }
 
   function makeRow(i) {
@@ -118,12 +125,21 @@
     img.alt = '';
     img.loading = 'eager';
     img.draggable = false;
-    img.addEventListener('error', function () {
-      img.removeAttribute('src');
+    const cands = coverCandidates(sounds[i]);
+    if (cands.length) {
+      // При ошибке пробуем следующий кандидат; все не сработали — заглушка ♪.
+      row.addEventListener('error', function (e) {
+        if (!e.target || e.target.tagName !== 'IMG') return;
+        row._cIdx++;
+        if (row._cIdx < row._cands.length) e.target.src = row._cands[row._cIdx];
+        else { e.target.removeAttribute('src'); row.classList.add('carousel-row--noart'); }
+      }, true);
+      row._cands = cands;
+      row._cIdx = 0;
+      img.src = cands[0];
+    } else {
       row.classList.add('carousel-row--noart');
-    });
-    const src = coverUrl(sounds[i]);
-    if (src) img.src = src;
+    }
     row.appendChild(img);
     // Индекс берётся из sounds в момент клика (pos мог уехать).
     row.addEventListener('click', function () { onRowClick(rowEls.indexOf(row)); });
@@ -217,14 +233,63 @@
     const i = Math.round(pos);
     const s = sounds[i];
     if (s) {
-      els.nowTitle.textContent = s.title || 'Без названия';
-      const author = s.user && s.user.username ? String(s.user.username) : '';
+      const m = (window.XSMeta && typeof window.XSMeta.lookup === 'function')
+        ? window.XSMeta.lookup(s.id) : null;
+      els.nowTitle.textContent = s.title || (m && m.title) || 'Без названия';
+      const author = (s.user && s.user.username) ? String(s.user.username)
+        : (m && m.artist ? String(m.artist) : '');
       els.nowArtist.textContent = author;
       els.now.hidden = false;
-      setBg(coverUrl(s));
+      const cands = coverCandidates(s);
+      setBg(cands.length ? cands[0] : '');
     } else {
       els.now.hidden = true;
     }
+  }
+
+  // ---------- добор метаданных: общая очередь window.XSMeta (osu.js) ----------
+  // Треку нужен /meta, если нет названия или нет обложки (с учётом кэша).
+  // Не больше 2 запросов одновременно — общий META_PARALLEL из osu.js;
+  // очередь сортируется «ближайшие к центру» (pos) при каждом вызове.
+
+  function needsMeta(sound) {
+    if (!sound || sound.id == null) return false;
+    const m = (window.XSMeta && typeof window.XSMeta.lookup === 'function')
+      ? window.XSMeta.lookup(sound.id) : null;
+    const hasTitle = Boolean(sound.title || (m && m.title));
+    const hasCover = Boolean(sound.artwork_url ||
+      (sound.user && sound.user.avatar_url) || (m && m.cover));
+    return !(hasTitle && hasCover);
+  }
+
+  function queueMeta() {
+    if (!sounds.length) return;
+    if (window.XSMeta && typeof window.XSMeta.ensure === 'function') {
+      window.XSMeta.ensure(sounds, Math.round(pos), needsMeta);
+    }
+  }
+
+  // Ответ /meta пришёл — сразу обновляем обложки affected-рядов и центр.
+  // saveMeta может передать несколько id подряд; на каждый — полный проход
+  // (список невелик, зато карточка обновляется немедленно).
+  function onMetaChanged() {
+    if (!isActive()) return;
+    for (let i = 0; i < rowEls.length; i++) refreshRowCover(rowEls[i], sounds[i]);
+    updateNow();
+  }
+
+  function refreshRowCover(row, sound) {
+    if (!row) return;
+    const img = row.querySelector('img');
+    if (!img) return;
+    const cands = coverCandidates(sound);
+    if (!cands.length) return;
+    if ((img.getAttribute('src') || '') === cands[0]) return;
+    row._cands = cands;
+    row._cIdx = 0;
+    row.classList.remove('carousel-row--noart');
+    img.removeAttribute('src');
+    img.src = cands[0];
   }
 
   // ---------- клики и клавиши ----------
@@ -249,6 +314,7 @@
     if (!sounds.length) return;
     target = Math.max(0, Math.min(sounds.length - 1, target + delta));
     ensureLoop();
+    queueMeta();
   }
 
   // Смена играющего трека (в т.ч. кнопки «назад/дальше» панели
@@ -262,6 +328,7 @@
         target = i;
         clampTarget();
         ensureLoop();
+        queueMeta();
         return;
       }
     }
@@ -406,6 +473,9 @@
     watchBodyClass();
     window.addEventListener('keydown', onKeydown);
     document.addEventListener('xsound:track', onTrackEvent);
+    if (window.XSMeta && typeof window.XSMeta.onChange === 'function') {
+      window.XSMeta.onChange(onMetaChanged);
+    }
   }
 
   if (document.readyState === 'loading') {

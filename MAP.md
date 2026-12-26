@@ -60,6 +60,10 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   (xsound.meta.byId — глобально по id + xsound.trackMeta.<url> — по
   плейлисту), сразу refreshRows(); при 429 блок 30 с, при иной ошибке 60 с,
   затем id сам возвращается в очередь (scheduleMetaRetry).
+  Публичный API `window.XSMeta = { ensure(list, center, need), lookup(id),
+  onChange(cb) }` — общая очередь /meta и общий кэш для других видов
+  (использует carousel.js). Новый кэш xsound.meta.done — id с уже
+  полученным ответом не запрашиваются повторно.
   Левые 40% ширины (только при body.view-osu): #osu-now — обложка
   играющего трека (fixed, квадрат min(100%, 100vh - 390px), скругление
   24px; под ней название/автор в одну строку с многоточием; нет обложки —
@@ -155,6 +159,15 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   «таблетку» и плеер. Список: getSounds каждые 1,5 с, пока вид
   активен (MutationObserver). Плейлиста нет — форма «ссылка +
   Загрузить» (XSPlaylists.load).
+  Обложки: coverCandidates(sound) — XSound.pickCover (player.js:
+  -large → -t500x500, затем исходный URL) + обложка из кэша /meta
+  (XSMeta.lookup); img.onerror идёт по цепочке кандидатов, все
+  исчерпаны → .carousel-row--noart. Добор метаданных — через общий
+  window.XSMeta (osu.js), без дублирования очереди и кэша: предикат
+  needsMeta (нет title ИЛИ нет обложки), queueMeta() при syncList,
+  step (листание) и onTrackEvent; XSMeta.onChange(onMetaChanged)
+  сразу обновляет обложки рядов и центр; updateNow мержит
+  title/автора с кэшем /meta.
 
 ## Документация
 

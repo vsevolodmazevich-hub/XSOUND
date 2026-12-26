@@ -76,6 +76,8 @@
   const metaBlockedUntil = {};           // id -> момент, до которого не повторять
   const metaRetryTimers = new Set();    // id с запланированным возвратом в очередь
   let metaActive = 0;                   // число идущих запросов
+  const metaDone = loadJsonLocal('xsound.meta.done') || {}; // id уже опрошены /meta (успешный ответ)
+  const metaListeners = new Set();      // подписчики на изменение метаданных (osu.js и carousel.js общие)
 
   function loadJsonLocal(key) {
     try {
@@ -191,6 +193,11 @@
       (metaCache && metaCache[id] && metaCache[id].title));
   }
 
+  // Условие «Осу»: трек ещё не опрошен /meta и нет названия в кэше.
+  function needsTitle(sound) {
+    return Boolean(sound && sound.id != null && !metaDone[sound.id] && !hasTitle(sound.id));
+  }
+
   // Сохраняет ответ /meta: глобальный кэш по id + кэш текущего плейлиста.
   function saveMeta(id, data) {
     const title = stripByAuthor(String(data.title || ''), String(data.author_name || ''));
@@ -208,6 +215,7 @@
         localStorage.setItem(metaKey(playlistUrl), JSON.stringify(metaCache));
       } catch (_) {}
     }
+    metaListeners.forEach((cb) => { try { cb(id, data); } catch (_) {} });
     refreshRows();
   }
 
@@ -230,7 +238,10 @@
         return res.json();
       })
       .then((data) => {
-        if (data && (data.title || data.author_name)) saveMeta(id, data);
+        if (!data) return;
+        metaDone[id] = 1;
+        try { localStorage.setItem('xsound.meta.done', JSON.stringify(metaDone)); } catch (_) {}
+        if (data.title || data.author_name || data.thumbnail_url) saveMeta(id, data);
       })
       .catch(() => {
         // Не повторяем сразу: пауза перед следующей попыткой.
@@ -262,14 +273,21 @@
     }
   }
 
-  // Ставит в очередь треки без названия: сначала видимые в лесенке
-  // (ближе к target), затем остальные. Пустой ответ кэш не затирает.
-  function queueMissingMeta() {
+  // Ставит в очередь треки без метаданных: сначала ближайшие к центру
+  // (target), затем остальные. list/center — параметры (карусель передаёт
+  // свой список и позицию); need(sound) — условие добора (по умолчанию
+  // needsTitle). Пустой ответ кэш не затирает. Не больше META_PARALLEL
+  // запросов одновременно — общий счётчик metaActive.
+  function queueMissingMeta(list, center, need) {
+    const arr = Array.isArray(list) ? list : sounds;
+    const c = center == null ? target : center;
+    const needFn = typeof need === 'function' ? need : needsTitle;
     const missing = [];
-    for (let i = 0; i < sounds.length; i++) {
-      const s = sounds[i];
-      if (!s || s.id == null || hasTitle(s.id)) continue;
-      missing.push({ id: String(s.id), d: Math.abs(i - target) });
+    for (let i = 0; i < arr.length; i++) {
+      const s = arr[i];
+      if (!s || s.id == null || metaDone[s.id]) continue;
+      if (!needFn(s)) continue;
+      missing.push({ id: String(s.id), d: Math.abs(i - c) });
     }
     missing.sort((a, b) => a.d - b.d);
     for (const m of missing) {
@@ -874,6 +892,17 @@
     watchBodyClass();
     if (isActive()) startPolling();
   }
+
+  // Публичный API для других видов (carousel.js): общая очередь /meta и
+  // общий кэш localStorage (xsound.meta.byId + xsound.trackMeta.<url>).
+  window.XSMeta = {
+    ensure: function (list, center, need) { queueMissingMeta(list, center, need); },
+    lookup: function (id) {
+      if (id == null) return null;
+      return (metaCache && metaCache[id]) || metaById[id] || null;
+    },
+    onChange: function (cb) { if (typeof cb === 'function') metaListeners.add(cb); },
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
