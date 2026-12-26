@@ -242,45 +242,56 @@ body[data-theme] #carousel-bg {
   min-width: 0;
 }
 
-/* ---------- окно караоке #lyrics слева (вид «Карусель») ---------- */
+/* ---------- окно караоке #lyrics сверху по центру (вид «Карусель») ---------- */
 
 /* При body.view-carousel блок #lyrics (тот же элемент и та же логика
-   lyrics.js, копия не создаётся) становится стеклянной панелью слева.
-   При body.no-lyrics он скрыт общим правилом style.css — окно исчезает,
-   а карусель остаётся по центру всего окна (правило ниже не применяется).
+   lyrics.js, копия не создаётся) становится стеклянной панелью сверху
+   по центру окна. При body.no-lyrics он скрыт общим правилом style.css
+   (display:none) — окно исчезает, карусель по центру всего окна.
    При уходе из вида (снятие body.view-carousel) элемент возвращается
    в обычную раскладку #stage — переопределения scoped по классу вида. */
 
 body.view-carousel #lyrics {
   position: fixed;
-  left: 24px;
   top: 24px;
-  bottom: 140px;
-  width: 32vw;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: auto;
+  width: min(900px, calc(100vw - 48px));
+  height: 160px;
   flex: none;
   z-index: 11; /* выше #carousel-screen (z-index 10) */
   overflow-y: auto;
   scrollbar-width: none; /* прокрутка без видимой полосы */
+  text-align: center;
   /* фон/рамка/скругление — стеклянные из переменных темы (style.css) */
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 16px;
 }
 
 body.view-carousel #lyrics::-webkit-scrollbar {
   display: none;
 }
 
-/* Когда текст есть: карусель и название под ней сдвинуты в правую
-   часть окна; шаг и размер карточек уменьшены, чтобы всё помещалось.
-   Колесо над текстом листает только #lyrics: обработчик wheel висит
-   на #carousel-stage и до окна текста не доходит. */
+/* Текущая строка крупнее остальных (базовые цвета --accent / opacity
+   уже задаёт style.css; здесь только размер). Прокрутка к текущей
+   строке — lyrics.js: scrollIntoView({block:'center'}), окно
+   overflow-y:auto — скроллится только оно. */
 
-body.view-carousel:not(.no-lyrics) #carousel-screen {
-  --car-step: 150px;
-  --car-row: 240px;
-  padding-left: calc(32vw + 48px);
+body.view-carousel #lyrics .ly-line--current {
+  font-size: 30px;
 }
 
-body.view-carousel:not(.no-lyrics) #carousel-now {
-  max-width: min(56vw, 640px);
+/* Когда текст есть: карусель не сдвигается вбок (остётся по центру
+   всего окна), но поднимается ниже окна текста и карточки уменьшаются
+   через min(), чтобы не налезали на панель. Шаг --car-step прежний. */
+
+body.view-carousel:not(.no-lyrics) #carousel-screen {
+  --car-top: 216px; /* 24px отступ + 160px окно + 32px зазор */
+  --car-row: min(340px, calc(100vh - var(--car-top) - var(--car-bottom)));
 }
 
 /* ---------- панель контролов — стеклянная «таблетка» внизу ---------- */

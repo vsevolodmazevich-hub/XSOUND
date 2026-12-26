@@ -133,8 +133,10 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   треков текущего плейлиста в ряд с поворотом вдоль Y. d = i - pos;
   translateX(d*stepPx) scale(1 - min(|d|,3)*0.12) rotateY(-35deg*sign(d))
   (stepPx — кэш CSS-переменной --car-step, читается в refreshStep при
-  смене классов body; carousel.css уменьшает её до 150px при
-  body.view-carousel:not(.no-lyrics), ряд 340px → var(--car-row));
+  смене классов body; ряд 340px → var(--car-row), при
+  body.view-carousel:not(.no-lyrics) --car-row: min(340px,
+  calc(100vh - --car-top - --car-bottom)) — карточки уменьшаются,
+  а не сдвигаются вбок);
   #carousel-stage с perspective:1200px; рисуются только |d| <= 4;
   центральная ровная и ярче, дальние темнее. Колесо (100 ед deltaY = 1
   шаг) и стрелки меняют target; pos += (target-pos)*0.12 в rAF. Клик по
@@ -168,15 +170,21 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   «Светлая», «Неон» размытая обложка скрыта, фон и панель плеера берутся
   из переменных темы (style.css); в «Обложка» виден размытый арт.
   Караоке-окно: при body.view-carousel блок #lyrics (тот же элемент,
-  логика lyrics.js, без копии) становится стеклянной панелью слева
-  (position:fixed; left:24px; top:24px; bottom:140px; width:32vw;
-  z-index:11; прокрутка без полосы). При body.view-carousel:not(.no-lyrics)
-  #carousel-screen получает padding-left:calc(32vw + 48px) — карусель и
-  #carousel-now сдвинуты вправо, шаг/размер уменьшены; при body.no-lyrics
-  #lyrics скрыт style.css и карусель по центру всего окна. Колесо над
-  текстом листает только #lyrics (обработчик wheel висит на
-  #carousel-stage, окно текста вне него). При уходе из вида класс
-  view-carousel снимается — #lyrics возвращается в обычную раскладку.
+  логика lyrics.js, без копии) становится стеклянной панелью сверху по
+  центру окна (position:fixed; top:24px; left:50%;
+  transform:translateX(-50%); bottom:auto; width:min(900px,
+  100vw - 48px); height:160px; z-index:11; прокрутка без полосы,
+  текст по центру; текущая строка крупнее — carousel.css
+  .ly-line--current font-size:30px, прокрутка к ней — lyrics.js
+  scrollIntoView block:'center'; видно 3 строки). При
+  body.view-carousel:not(.no-lyrics) #carousel-screen получает
+  --car-top:216px и --car-row через min() — карусель остаётся по
+  центру всего окна (padding-left и уменьшение шага убраны),
+  карточки уменьшаются, а не сдвигаются вбок; при body.no-lyrics
+  #lyrics скрыт style.css. Колесо над текстом листает только #lyrics
+  (обработчик wheel висит на #carousel-stage, окно текста вне него).
+  При уходе из вида класс view-carousel снимается — #lyrics
+  возвращается в обычную раскладку.
   Смена темы мгновенная (CSS-переменные на body[data-theme]).
   Обложки: coverCandidates(sound) — XSound.pickCover (player.js:
   -large → -t500x500, затем исходный URL) + обложка из кэша /meta

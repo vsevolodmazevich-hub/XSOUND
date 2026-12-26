@@ -1,5 +1,32 @@
 # STATUS.md — XSOUND
 
+## Готово (карусель: окно караоке #lyrics сверху по центру, карусель по центру окна)
+
+- **carousel.css**: 1) Убраны сдвиг вбок и уменьшение при наличии
+  текста: удалены padding-left:calc(32vw + 48px), --car-step:150px,
+  --car-row:240px и max-width:min(56vw,640px) у #carousel-now —
+  карусель, название и шаг (220px) снова по центру всего окна и
+  прежнего размера во всех случаях. 2) Блок body.view-carousel #lyrics
+  переехал наверх по центру: position:fixed; top:24px; left:50%;
+  transform:translateX(-50%); bottom:auto; width:min(900px,
+  100vw - 48px); height:160px; стеклянная панель (--glass +
+  backdrop-filter + --glass-border + --glass-shadow), текст по центру
+  (text-align:center). Прокрутка только внутри окна (overflow-y:auto,
+  scrollbar-width:none + ::-webkit-scrollbar{display:none}), текущая
+  строка всегда посередине — lyrics.js scrollIntoView({block:'center'})
+  (lyrics.js не изменялся). 3) Текущая строка крупнее: новый правила
+  body.view-carousel #lyrics .ly-line--current { font-size:30px };
+  акцентный цвет и бледные остальные уже задаёт style.css.
+  4) Окно не налезает на карточки: при body.view-carousel:not(.no-lyrics)
+  #carousel-screen получает --car-top:216px (24 + 160 + 32 зазор) и
+  --car-row: min(340px, calc(100vh - --car-top - --car-bottom)) —
+  карточки уменьшаются через min(), а не сдвигаются вбок. 5) Нет текста
+  (body.no-lyrics): #lyrics скрыт style.css, окно исчезает.
+- **carousel.js**: только комментарии (шапка и константа stepPx)
+  приведены в соответствие; логика не менялась. Воспроизведение, темы
+  и другие виды не тронуты.
+- STATUS.md, MAP.md — обновлены.
+
 ## Готово (карусель: окно караоке #lyrics слева)
 
 - **carousel.css**: 1) При body.view-carousel блок #lyrics (существующий,
