@@ -87,6 +87,7 @@
   const els = {};       // заполняется в buildDom()
   const rows = new Map(); // индекс трека → элемент строки
   let sideListSig = '';  // подпись списка сохранённых плейлистов (для отрисовки)
+  let plListOpen = false; // полоса плейлистов: список открыт
 
   // Интерполяция по дробному d: таблица узлов [0,1,2,...], далее — дальнее
   // значение. heightAt(1) === HEIGHTS[1] — на целых совпадает со старой таблицей.
@@ -530,9 +531,11 @@
   }
 
   // Смена плейлиста (событие xsound:track от player.js): новый кэш, сброс
-  // прокрутки, запуск добора названий.
+  // прокрутки, запуск добора названий. Обложка играющего трека обновляется
+  // при каждом событии (playlistUrl может не меняться — трек другой).
   function onTrackEvent(e) {
     const d = e.detail;
+    updateNowCover(d);
     if (!d || !d.playlistUrl || d.playlistUrl === playlistUrl) return;
     playlistUrl = d.playlistUrl;
     metaCache = loadMeta(playlistUrl);
@@ -551,20 +554,29 @@
     startMetaPolling();
   }
 
-  // ---------- панель слева:saved-плейлисты ----------
+  // ---------- полоса плейлистов (над панелью плеера) ----------
 
   function savedPlaylists() {
     return window.XSPlaylists && typeof window.XSPlaylists.list === 'function'
       ? window.XSPlaylists.list() : [];
   }
 
-  function renderSideList() {
-    if (!els.sideList) return;
+  // Название текущего плейлиста: из сохранённых по ссылке, иначе — ссылка.
+  function currentPlaylistName() {
+    if (!playlistUrl) return 'Плейлисты';
+    const entry = savedPlaylists().find((p) => p && p.url === playlistUrl);
+    return (entry && entry.title) || playlistUrl;
+  }
+
+  function renderPlBar() {
+    if (!els.plName) return;
+    const name = currentPlaylistName();
+    if (els.plName.textContent !== name) els.plName.textContent = name;
     const list = savedPlaylists();
     const sig = list.map((p) => p && p.url).join('|');
-    if (sig === sideListSig) return;
+    if (sig === sideListSig && list.length) return;
     sideListSig = sig;
-    els.sideList.replaceChildren();
+    els.plList.replaceChildren();
     for (const entry of list) {
       if (!entry || !entry.url) continue;
       const item = document.createElement('button');
@@ -576,9 +588,57 @@
         if (window.XSPlaylists && typeof window.XSPlaylists.load === 'function') {
           window.XSPlaylists.load(entry.url);
         }
+        closePlList();
       });
-      els.sideList.appendChild(item);
+      els.plList.appendChild(item);
     }
+    // Последняя строка списка: «+ Добавить плейлист» → поле ссылки.
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'osu-pl-item glass-btn';
+    add.textContent = '+ Добавить плейлист';
+    add.addEventListener('click', (e) => {
+      e.stopPropagation(); // клик вне списка закрывает его — этот не должен
+      els.plAddForm.hidden = !els.plAddForm.hidden;
+      if (!els.plAddForm.hidden) {
+        const input = els.plAddForm.querySelector('input');
+        if (input) input.focus();
+      }
+    });
+    els.plList.appendChild(add);
+    els.plList.appendChild(els.plAddForm);
+  }
+
+  function closePlList() {
+    plListOpen = false;
+    if (els.plList) els.plList.hidden = true;
+    if (els.plArrow) els.plArrow.textContent = '▾';
+    if (els.plAddForm) els.plAddForm.hidden = true;
+  }
+
+  function togglePlList() {
+    plListOpen = !plListOpen;
+    if (!els.plList) return;
+    els.plList.hidden = !plListOpen;
+    if (els.plArrow) els.plArrow.textContent = plListOpen ? '▴' : '▾';
+    if (plListOpen) renderPlBar();
+  }
+
+  // ---------- обложка играющего трека (левый верхний угол) ----------
+
+  // Обновляется событием xsound:track (player.js шлёт его при смене трека).
+  // Нет обложки — заглушка ♪.
+  function updateNowCover(d) {
+    if (!els.nowCoverBox) return;
+    const title = (d && d.title) || '';
+    const artist = (d && d.artist) || '';
+    if (els.nowTitle) els.nowTitle.textContent = title || 'Без названия';
+    if (els.nowArtist) els.nowArtist.textContent = artist;
+    const candidates = coverCandidates(d && d.artwork);
+    const img = makeCoverImg(candidates, () => {
+      els.nowCoverBox.replaceChildren(notePlaceholder('osu-ph'));
+    });
+    if (img) els.nowCoverBox.replaceChildren(img);
   }
 
   // ---------- пустой список ----------
@@ -592,7 +652,7 @@
     if (!savedPlaylists().length) {
       els.empty.appendChild(buildAddForm(refreshEmpty));
     } else {
-      els.empty.textContent = 'Выберите плейлист слева — треки появятся здесь лесенкой.';
+      els.empty.textContent = 'Выберите плейлист на полосе слева — треки появятся здесь лесенкой.';
     }
     els.ladder.appendChild(els.empty);
   }
@@ -635,10 +695,10 @@
   // останавливает опрос, когда вид скрыт.
   function startPolling() {
     stopPolling();
-    renderSideList();
+    renderPlBar();
     pollTimer = setInterval(() => {
       if (!isActive()) { stopPolling(); return; }
-      renderSideList();
+      renderPlBar();
       if (window.XSound && typeof window.XSound.getSounds === 'function') {
         window.XSound.getSounds((list) => syncList(list));
       } else {
@@ -655,8 +715,6 @@
 
   function onWheel(e) {
     if (!isActive()) return;
-    // Над панелью слева (список плейлистов) — отдаём колесо нативной прокрутке.
-    if (e.target && e.target.closest && e.target.closest('#osu-side')) return;
     e.preventDefault(); // страница не прокручивается
     if (e.deltaY === 0) return;
     // Суммируем deltaY: каждые 100 единиц — один щелчок, target ± 1 за щелчок.
@@ -688,6 +746,7 @@
   }
 
   function onKeydown(e) {
+    if (e.key === 'Escape' && plListOpen) { closePlList(); return; }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     if (!isActive()) return;
     // Не перехватываем стрелки в полях ввода и при открытой боковой панели.
@@ -751,38 +810,57 @@
     els.screen.id = 'osu-screen';
     els.screen.setAttribute('aria-label', 'Вид главная «Осу»');
 
-    // Левая панель: кнопка «Добавить плейлист» (открывает форму) и список.
-    els.side = document.createElement('div');
-    els.side.id = 'osu-side';
-    const sideTitle = document.createElement('h2');
-    sideTitle.className = 'osu-side-title';
-    sideTitle.textContent = 'Плейлисты';
-    els.addBtn = document.createElement('button');
-    els.addBtn.type = 'button';
-    els.addBtn.className = 'glass-btn osu-add-btn';
-    els.addBtn.textContent = 'Добавить плейлист';
-    els.addForm = document.createElement('div');
-    els.addForm.className = 'osu-add-form';
-    els.addForm.hidden = true;
-    els.addForm.appendChild(buildAddForm(() => {
-      els.addForm.hidden = true;
-      renderSideList();
+    // Обложка играющего трека: левый верхний угол (стили — osu.css,
+    // только при body.view-osu). Название и автор — в одну строку.
+    els.nowCover = document.createElement('div');
+    els.nowCover.id = 'osu-now';
+    els.nowCoverBox = document.createElement('div');
+    els.nowCoverBox.className = 'osu-now-cover';
+    els.nowCoverBox.appendChild(notePlaceholder('osu-ph'));
+    const nowInfo = document.createElement('div');
+    nowInfo.className = 'osu-now-info';
+    els.nowTitle = document.createElement('span');
+    els.nowTitle.className = 'osu-now-title';
+    els.nowArtist = document.createElement('span');
+    els.nowArtist.className = 'osu-now-artist';
+    nowInfo.append(els.nowTitle, els.nowArtist);
+    els.nowCover.append(els.nowCoverBox, nowInfo);
+
+    // Полоса плейлистов над панелью плеера: название + стрелка; список
+    // открывается вверх, последняя строка — «+ Добавить плейлист».
+    els.plBar = document.createElement('div');
+    els.plBar.id = 'osu-plbar';
+    els.plBtn = document.createElement('button');
+    els.plBtn.type = 'button';
+    els.plBtn.className = 'osu-plbar-btn';
+    els.plName = document.createElement('span');
+    els.plName.className = 'osu-plbar-name';
+    els.plName.textContent = 'Плейлисты';
+    els.plArrow = document.createElement('span');
+    els.plArrow.className = 'osu-plbar-arrow';
+    els.plArrow.textContent = '▾';
+    els.plBtn.append(els.plName, els.plArrow);
+    els.plList = document.createElement('div');
+    els.plList.id = 'osu-pllist';
+    els.plList.hidden = true;
+    els.plAddForm = document.createElement('div');
+    els.plAddForm.className = 'osu-add-form';
+    els.plAddForm.hidden = true;
+    els.plAddForm.appendChild(buildAddForm(() => {
+      closePlList();
+      renderPlBar();
       refreshEmpty();
     }));
-    els.addBtn.addEventListener('click', () => {
-      els.addForm.hidden = !els.addForm.hidden;
-      if (!els.addForm.hidden) {
-        const input = els.addForm.querySelector('input');
-        if (input) input.focus();
-      }
-    });
-    els.sideList = document.createElement('div');
-    els.sideList.id = 'osu-side-list';
-    els.side.append(sideTitle, els.addBtn, els.addForm, els.sideList);
+    els.plBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePlList(); });
+    els.plList.addEventListener('click', (e) => e.stopPropagation());
+    els.plBar.append(els.plBtn, els.plList);
 
     els.ladder = document.createElement('div');
     els.ladder.id = 'osu-ladder';
-    els.screen.append(els.side, els.ladder);
+    els.screen.append(els.ladder);
+    document.body.append(els.nowCover, els.plBar);
+    // Клик вне списка плейлистов закрывает его.
+    document.addEventListener('click', () => { if (plListOpen) closePlList(); });
 
     document.body.appendChild(els.screen);
   }

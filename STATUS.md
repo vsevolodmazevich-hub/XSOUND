@@ -1,5 +1,30 @@
 # STATUS.md — XSOUND
 
+## Готово (левая часть вида «Осу»: обложка, панель плеера, полоса плейлистов)
+
+- **osu.js / osu.css**: вид «Осу» переработан — левые 40% ширины отданы
+  под фиксированные элементы (все новые правила CSS — под body.view-osu;
+  вне вида скрыты через body:not(.view-osu)).
+  1. Обложка играющего трека #osu-now (fixed, left:16px, top:24px,
+     width:calc(40vw - 32px)): квадрат min(100%, 100vh - 390px),
+     border-radius 24px, object-fit:cover; под ним название и автор в одну
+     строку с многоточием. Нет обложки — заглушка ♪. Обновляется на
+     каждом событии xsound:track (updateNowCover).
+  2. Панель плеера — существующая .row.controls, не копия:
+     body.view-osu .row.controls переопределена (fixed, left:16px,
+     bottom:110px, width:calc(40vw - 32px), transform:none, margin:0,
+     gap:8px); #seek flex:1 min-width:60px; #volume width:80px.
+  3. Полоса плейлистов #osu-plbar (fixed, left:16px, bottom:202px,
+     height:48px): название текущего плейлиста + стрелка ▾/▴. Клик —
+     список вверх (#osu-pllist, max-height:40vh, прокрутка): сохранённые
+     плейлисты (загрузка через XSPlaylists.load, затем закрытие) и
+     последняя строка «+ Добавить плейлист» → поле ссылки (существующая
+     buildAddForm). Закрытие: выбор, клик вне, Esc (onKeydown).
+  4. Старый левый блок #osu-side (заголовок, кнопка «Добавить плейлист»,
+     список) удалён из buildDom и CSS; renderSideList заменён на
+     renderPlBar. #osu-ladder получил margin-left:40% (лесенка — правые
+     60%). Воспроизведение и другие виды не тронуты.
+
 ## Готово (панель контролов при виде «Осу»)
 
 - **osu.js**: в watchBodyClass() добавлен body.view-osu — класс ставится

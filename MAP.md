@@ -57,10 +57,20 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   (xsound.meta.byId — глобально по id + xsound.trackMeta.<url> — по
   плейлисту), сразу refreshRows(); при 429 блок 30 с, при иной ошибке 60 с,
   затем id сам возвращается в очередь (scheduleMetaRetry).
-  Слева панель #osu-side: кнопка «Добавить плейлист» (открывает форму
-  «ссылка + Загрузить» через window.XSPlaylists.load) и список сохранённых
-  плейлистов (клик — загрузка; перерисовка на polling-тике). Если
-  плейлистов нет — по центру вместо надписи показывается та же форма.
+  Левые 40% ширины (только при body.view-osu): #osu-now — обложка
+  играющего трека (fixed, квадрат min(100%, 100vh - 390px), скругление
+  24px; под ней название/автор в одну строку с многоточием; нет обложки —
+  нота; обновляется на xsound:track); #osu-plbar — полоса плейлистов
+  (bottom:202px, высота 48px) с названием текущего плейлиста и стрелкой;
+  клик открывает список вверх (#osu-pllist, max-height:40vh): сохранённые
+  плейлисты (клик — XSPlaylists.load и закрытие) и последняя строка
+  «+ Добавить плейлист» → поле ссылки (buildAddForm). Закрытие также по
+  клику вне и Esc. Панель плеера — существующая .row.controls,
+  переопределена при body.view-osu (fixed, left:16px, bottom:110px,
+  width:calc(40vw - 32px)); #seek flex:1 min-width:60px, #volume 80px.
+  #osu-ladder получает margin-left:40% (лесенка — правые 60%).
+  Если плейлистов нет — по центру вместо надписи показывается форма
+  «ссылка + Загрузить».
   #osu-screen имеет непрозрачную подложку var(--panel); шестерёнка
   #settings-btn поднята над оверлеем z-index'ом .row.controls (11).
   Клик по строке: включение трека, доводка target к кликнутому, анимация
@@ -94,13 +104,16 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
 - **home.css** — карточки главной (#home-screen: z-index 10).
 - **osu.css** — вид «Осу» (#osu-screen: z-index 10, непрозрачная
   подложка var(--panel), скрыт при body:not(.main-osu) и
-  body.karaoke-open; #osu-side — левая панель плейлистов; #osu-ladder
-  flex-остаток справа; .osu-row position:absolute right:0, transition
-  top/height/left 0.2s, фоновый слой blur(14px) brightness(0.45)).
-  Класс body.view-osu ставится на body при показанной лесенке и снимается
-  в плеере/других видах (osu.js, watchBodyClass). При нём osu.css
-  фиксирует .row.controls по центру внизу (fixed, bottom:110px,
-  width min(1320px, calc(100vw - 48px)), z-index 12), #seek flex:1.
+  body.karaoke-open; #osu-ladder с margin-left:40%; .osu-row
+  position:absolute right:0, transition top/height/left 0.2s, фоновый
+  слой blur(14px) brightness(0.45)). Класс body.view-osu ставится на
+  body при показанной лесенке и снимается в плеере/других видах (osu.js,
+  watchBodyClass). Под ним — левые 40%: #osu-now (обложка играющего
+  трека, square min(100%, 100vh - 390px), radius 24px, object-fit
+  cover), #osu-plbar + #osu-pllist (полоса плейлистов, список вверх,
+  max-height 40vh), переопределённая .row.controls (fixed, left:16px,
+  bottom:110px, width calc(40vw - 32px), gap:8px), #seek flex:1
+  min-width:60px, #volume width:80px; всё скрыто при body:not(.view-osu).
 
 ## Документация
 
