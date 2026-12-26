@@ -271,24 +271,38 @@
 
   // ---------- мини-панель текущего трека ----------
 
+  // Обновление блока «что играет». Пока виден главный экран с карточками
+  // (body.view-home), блок живёт в начале панели контролов (.row.controls) —
+  // элементы переезжают без копий. Вне главной (view-home нет) блок возвращается
+  // в мини-панель, а сама мини-панель скрыта (другие виды выглядят как раньше).
   function updateMiniPanel(detail) {
+    const onHome = document.body.classList.contains('view-home');
     if (!detail || detail.id == null) {
       els.miniTitle.textContent = 'Ничего не играет';
       els.miniArtist.textContent = 'Загрузите плейлист';
       els.miniArt.removeAttribute('src');
       els.miniArt.classList.remove('has-art');
       document.body.classList.remove('mini-playing');
-      return;
-    }
-    els.miniTitle.textContent = detail.title || 'Без названия';
-    els.miniArtist.textContent = detail.artist || '';
-    if (detail.artwork) {
-      els.miniArt.setAttribute('src', detail.artwork);
-      els.miniArt.classList.add('has-art');
     } else {
-      els.miniArt.removeAttribute('src');
-      els.miniArt.classList.remove('has-art');
+      els.miniTitle.textContent = detail.title || 'Без названия';
+      els.miniArtist.textContent = detail.artist || '';
+      if (detail.artwork) {
+        els.miniArt.setAttribute('src', detail.artwork);
+        els.miniArt.classList.add('has-art');
+      } else {
+        els.miniArt.removeAttribute('src');
+        els.miniArt.classList.remove('has-art');
+      }
     }
+    placeMiniTexts();
+  }
+
+  // Блок с названием/автором: на главной — в начале панели плеера, иначе — в мини-панели.
+  function placeMiniTexts() {
+    const onHome = document.body.classList.contains('view-home');
+    const playerControls = els.miniPanel.closest('.row.controls');
+    const target = onHome && playerControls ? playerControls : els.miniPanel;
+    if (els.miniTexts.parentElement !== target) target.prepend(els.miniTexts);
   }
 
   // ---------- экраны ----------
@@ -300,7 +314,7 @@
 
   function closeKaraoke() {
     document.body.classList.remove('karaoke-open');
-    if (els.miniPanel) els.miniPanel.focus();
+    placeMiniTexts();
   }
 
   // ---------- воспроизведение из истории ----------
@@ -388,8 +402,17 @@
     eq.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 3; i++) eq.appendChild(document.createElement('i'));
 
+    els.miniTexts = miniTexts;
     els.miniPanel.append(els.miniArt, miniTexts, eq);
     els.miniPanel.addEventListener('click', openKaraoke);
+    els.playerControls = document.querySelector('#stage .row.controls');
+
+    // В вид «Осу» у главной нет кнопки «назад» (view-home снимается,
+    // панель обычная), поэтому клик по блоку названия/автора в панели
+    // контролов открывает экран плеера — как раньше у мини-панели.
+    if (els.playerControls) els.playerControls.addEventListener('click', (e) => {
+      if (e.target.closest('.mini-texts')) openKaraoke();
+    });
 
     els.screen = document.createElement('div');
     els.screen.id = 'home-screen';
@@ -400,6 +423,11 @@
       els.miniPanel,
     );
     document.body.appendChild(els.screen);
+
+    // Главный экран виден: класс на body — CSS фиксирует панель контролов
+    // внизу и прячет пустую мини-панель; блок названия переезжает в панель.
+    document.body.classList.add('view-home');
+    placeMiniTexts();
 
     // Кнопка «назад» на экране караоке (возврат на главный).
     els.back = document.createElement('button');
@@ -447,6 +475,18 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && document.body.classList.contains('karaoke-open')) closeKaraoke();
     });
+
+    // body.view-home: пока показана главная с карточками — класс на body;
+    // при уходе (открыт экран плеера/караоке) снимается, блок названия
+    // возвращается в мини-панель (другие виды выглядят как раньше).
+    const syncViewHome = () => {
+      const away = document.body.classList.contains('karaoke-open');
+      document.body.classList.toggle('view-home', !away);
+      placeMiniTexts();
+    };
+    syncViewHome();
+    const observer = new MutationObserver(syncViewHome);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 
   function init() {

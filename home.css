@@ -140,6 +140,51 @@ body.karaoke-open #home-screen {
 
 /* ---------- мини-панель ---------- */
 
+/* Класс body.view-home ставит home.js, пока показана главная с карточками:
+   панель контролов фиксируется внизу во всю ширину, блок названия/автора
+   живёт в её начале, пустая мини-панель скрыта. */
+
+body.view-home #home-screen {
+  padding-bottom: 140px; /* карточки и полоса прокрутки не под панелью */
+}
+
+body.view-home .row.controls {
+  position: fixed;
+  left: 38px;
+  right: 38px;
+  bottom: 24px;
+  width: auto;
+  transform: none;
+  margin: 0;
+  box-sizing: border-box;
+  z-index: 12;
+}
+
+/* Блок «что играет» в начале панели плеера: клик по нему открывает
+   экран плеера (как раньше у мини-панели), перемотка растягивается. */
+body.view-home .row.controls .mini-texts {
+  width: 240px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+body.view-home .row.controls #mini-title,
+body.view-home .row.controls #mini-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.view-home .row.controls #seek {
+  flex: 1;
+  min-width: 60px;
+}
+
+/* Пустая мини-панель скрыта — её содержимое в панели контролов. */
+body.view-home #mini-panel {
+  display: none;
+}
+
 #mini-panel {
   margin-top: auto;
   display: flex;

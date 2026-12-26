@@ -1,5 +1,22 @@
 # STATUS.md — XSOUND
 
+## Готово (главная: панели плеера и «что играет» объединены)
+
+- **home.js / home.css**: на главной с карточками две нижние панели
+  объединены в одну. 1) body получает класс view-home, пока показана
+  главная (MutationObserver следит за karaoke-open; снимается при уходе).
+  2) При body.view-home .row.controls: position:fixed; left:38px;
+  right:38px; bottom:24px; width:auto; transform:none; margin:0;
+  box-sizing:border-box (z-index 12). 3) Блок .mini-texts (те же элементы
+  #mini-title/#mini-artist без копий) переезжает prepend'ом в начало
+  панели плеера: width:240px; flex-shrink:0, длинный текст — многоточие;
+  #seek flex:1 min-width:60px. Клик по блоку открывает экран плеера
+  (тот же openKaraoke; listener на .mini-texts через панель). 4) Пустая
+  #mini-panel скрыта при view-home. 5) При уходе (karaoke-open) блок
+  возвращается в мини-панель — другие виды выглядят как раньше. 6)
+  #home-screen получил padding-bottom:140px при view-home. Воспроизведение,
+  вид «Осу» и экран плеера не менялись.
+
 ## Готово (левая часть вида «Осу»: обложка, панель плеера, полоса плейлистов)
 
 - **osu.js / osu.css**: вид «Осу» переработан — левые 40% ширины отданы

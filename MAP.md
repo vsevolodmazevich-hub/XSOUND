@@ -102,6 +102,11 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   и кликабельна в обоих видах главной без position-хаков); #drawer —
   z-index 60, выше всех слоёв; стили вкладок .drawer-tabs/.drawer-tab.
 - **home.css** — карточки главной (#home-screen: z-index 10).
+  При body.view-home (класс ставит home.js, пока видна главная с
+  карточками): .row.controls зафиксирована внизу (fixed, left/right:38px,
+  bottom:24px, width:auto, z-index 12), блок .mini-texts перенесён в начало
+  панели (width:240px; flex-shrink:0; многоточие; клик — openKaraoke),
+  #seek flex:1, #mini-panel скрыта, #home-screen padding-bottom:140px.
 - **osu.css** — вид «Осу» (#osu-screen: z-index 10, непрозрачная
   подложка var(--panel), скрыт при body:not(.main-osu) и
   body.karaoke-open; #osu-ladder с margin-left:40%; .osu-row
