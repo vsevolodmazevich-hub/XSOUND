@@ -4,9 +4,14 @@
 // «Вид главной»). Треки текущего плейлиста — крупные обложки по центру
 // в ряд, поворотом вдоль оси Y (perspective контейнера 1200px).
 //
-// Геометрия: d = i - pos; translateX(d*220px) scale(1 - min(|d|,3)*0.12)
+// Геометрия: d = i - pos; translateX(d*stepPx) scale(1 - min(|d|,3)*0.12)
 // rotateY(-35deg * sign(d)); рисуются только |d| <= 4. Центральная
-// ровная и ярче, дальние темнее.
+// ровная и ярче, дальние темнее. stepPx читается из CSS-переменной
+// --car-step (carousel.css): при body.view-carousel с текстом шаг и
+// размер карточек уменьшены, а карусель сдвинута вправо (padding-left
+// calc(32vw + 48px)) — слева показывается окно караоке #lyrics
+// (тот же блок и логика lyrics.js, копия не создаётся). Колесо над
+// текстом листает только текст: обработчик wheel висит на #carousel-stage.
 //
 // Управление: колесо мыши и стрелки ←/→ меняют target на 1; в rAF
 // pos += (target - pos) * 0.12. Клик по боковой обложке центрирует её,
@@ -31,7 +36,9 @@
 
   const POLL_MS = 1500;       // опрос widget.getSounds
   const VISIBLE_R = 4;        // рисовать только |d| <= 4
-  const STEP_PX = 220;        // шаг translateX
+  let stepPx = 220;           // шаг translateX; читается из --car-step
+                              // (carousel.css уменьшает его при виде
+                              // «Карусель» с текстом)
   const SCALE_DROP = 0.12;    // scale = 1 - min(|d|,3)*0.12
   const ROT_DEG = 35;         // rotateY(-35deg * sign(d))
   const EASE = 0.12;          // pos += (target - pos) * 0.12
@@ -173,7 +180,7 @@
       const scale = 1 - Math.min(ad, 3) * SCALE_DROP;
       const rot = -ROT_DEG * Math.sign(d);
       row.style.transform =
-        'translateX(' + (d * STEP_PX) + 'px) scale(' + scale + ') rotateY(' + rot + 'deg)';
+        'translateX(' + (d * stepPx) + 'px) scale(' + scale + ') rotateY(' + rot + 'deg)';
       // Дальние темнее, центральная — самая яркая.
       const dim = Math.min(ad, VISIBLE_R);
       row.style.filter = 'brightness(' + (1 - dim * 0.14) + ')';
@@ -183,6 +190,14 @@
     }
     updateNow();
     updateEmpty();
+  }
+
+  // Кэш шага рядов: синхронизируется с CSS-переменной --car-step
+  // (carousel.css), которая меняется при появлении/снятии body.no-lyrics.
+  function refreshStep() {
+    if (!els.screen) return;
+    const v = parseFloat(getComputedStyle(els.screen).getPropertyValue('--car-step'));
+    if (Number.isFinite(v) && v > 0) stepPx = v;
   }
 
   function animate() {
@@ -448,8 +463,11 @@
   let lastActive = null;
 
   function watchBodyClass() {
-    // Когда main-carousel появляется/исчезает — включаем/выключаем опрос.
+    // На любое изменение классов body синхронизируем кэш шага рядов
+    // (зависит от body.no-lyrics через --car-step в carousel.css).
+    // Включение/выключение опроса — только при смене main-carousel.
     const check = function () {
+      refreshStep();
       if (isActive() === lastActive) return; // реакция только на смену состояния
       lastActive = isActive();
       if (isActive()) {

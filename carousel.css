@@ -30,6 +30,8 @@ body.karaoke-open #carousel-screen {
 #carousel-screen {
   --car-top: 200px;    /* запас под «таблетку», дату и крупные часы */
   --car-bottom: 150px; /* запас под панель плеера-«таблетки» */
+  --car-step: 220px;   /* шаг translateX рядов (читает carousel.js) */
+  --car-row: 340px;    /* размер обложки ряда */
   position: fixed;
   inset: 0;
   z-index: 10; /* как #home-screen и #osu-screen */
@@ -91,10 +93,10 @@ body.main-carousel #home-screen {
   left: 50%;
   top: 50%;
   /* Ряд центрируется через отрицательные поля: transform задаёт JS. */
-  margin-left: -170px; /* половина ширины ряда (340px) */
-  margin-top: -170px;
-  width: 340px;
-  height: 340px;
+  margin-left: calc(var(--car-row) / -2);
+  margin-top: calc(var(--car-row) / -2);
+  width: var(--car-row);
+  height: var(--car-row);
   cursor: pointer;
   transform-style: preserve-3d;
   will-change: transform, filter, opacity;
@@ -238,6 +240,47 @@ body[data-theme] #carousel-bg {
 .carousel-add-form input {
   flex: 1;
   min-width: 0;
+}
+
+/* ---------- окно караоке #lyrics слева (вид «Карусель») ---------- */
+
+/* При body.view-carousel блок #lyrics (тот же элемент и та же логика
+   lyrics.js, копия не создаётся) становится стеклянной панелью слева.
+   При body.no-lyrics он скрыт общим правилом style.css — окно исчезает,
+   а карусель остаётся по центру всего окна (правило ниже не применяется).
+   При уходе из вида (снятие body.view-carousel) элемент возвращается
+   в обычную раскладку #stage — переопределения scoped по классу вида. */
+
+body.view-carousel #lyrics {
+  position: fixed;
+  left: 24px;
+  top: 24px;
+  bottom: 140px;
+  width: 32vw;
+  flex: none;
+  z-index: 11; /* выше #carousel-screen (z-index 10) */
+  overflow-y: auto;
+  scrollbar-width: none; /* прокрутка без видимой полосы */
+  /* фон/рамка/скругление — стеклянные из переменных темы (style.css) */
+}
+
+body.view-carousel #lyrics::-webkit-scrollbar {
+  display: none;
+}
+
+/* Когда текст есть: карусель и название под ней сдвинуты в правую
+   часть окна; шаг и размер карточек уменьшены, чтобы всё помещалось.
+   Колесо над текстом листает только #lyrics: обработчик wheel висит
+   на #carousel-stage и до окна текста не доходит. */
+
+body.view-carousel:not(.no-lyrics) #carousel-screen {
+  --car-step: 150px;
+  --car-row: 240px;
+  padding-left: calc(32vw + 48px);
+}
+
+body.view-carousel:not(.no-lyrics) #carousel-now {
+  max-width: min(56vw, 640px);
 }
 
 /* ---------- панель контролов — стеклянная «таблетка» внизу ---------- */

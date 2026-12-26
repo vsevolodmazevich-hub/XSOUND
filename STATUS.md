@@ -1,5 +1,37 @@
 # STATUS.md — XSOUND
 
+## Готово (карусель: окно караоке #lyrics слева)
+
+- **carousel.css**: 1) При body.view-carousel блок #lyrics (существующий,
+  логика lyrics.js не дублируется, текст не запрашивается повторно)
+  становится стеклянной панелью слева: position:fixed; left:24px;
+  top:24px; bottom:140px; width:32vw; z-index:11 (выше #carousel-screen
+  z-index 10, ниже #drawer z-index 60); прокрутка без видимой полосы
+  (scrollbar-width:none + ::-webkit-scrollbar{display:none}); фон/рамка
+  — уже существующие переменные темы (--glass, --glass-border,
+  --glass-shadow в style.css). 2) Правила сдвиганы на
+  body.view-carousel:not(.no-lyrics): #carousel-screen получает
+  padding-left:calc(32vw + 48px) и переменные --car-step:150px,
+  --car-row:240px (шаг и размер карточек уменьшены, чтобы всё
+  помещалось); #carousel-now — max-width:min(56vw,640px). Без текста
+  (body.no-lyrics) #lyrics скрыт style.css, сдвиг не применяется —
+  карусель по центру всего окна. 3) Базовые --car-step:220px/--car-row:
+  340px объявлены на #carousel-screen; .carousel-row использует
+  var(--car-row) для width/height и отрицательных полей.
+- **carousel.js**: константа STEP_PX → переменная stepPx (кэш); функция
+  refreshStep() читает --car-step из getComputedStyle(#carousel-screen)
+  и вызывается в MutationObserver на классы body (срабатывает при
+  смене main-carousel и no-lyrics). layout() использует stepPx для
+  translateX. Воспроизведение (player.js) не тронуто. Колесо над текстом
+  листает только #lyrics: обработчик wheel висит на #carousel-stage,
+  окно текста — вне его, всплытия нет.
+- **lyrics.js** — не изменялся (переиспользована логика: поиск текста
+  один раз на трек, body.no-lyrics ставится самим lyrics.js).
+- Пункт 5 выполнен без JS: все переопределения scoped по
+  body.view-carousel — при уходе из вида watchBodyClass() снимает класс,
+  #lyrics возвращается в обычную раскладку #stage автоматически.
+- STATUS.md, MAP.md — обновлены.
+
 ## Готово (карусель: темы — фон и панель плеера реагируют на тему)
 
 - **carousel.css**: 1) Убраны все жёсткие цвета-фолбэки (#1a1a1f,

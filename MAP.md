@@ -131,7 +131,10 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
 - **carousel.js / carousel.css** — главный экран «Карусель» (включение:
   класс body.main-carousel, вид активен — body.view-carousel): обложки
   треков текущего плейлиста в ряд с поворотом вдоль Y. d = i - pos;
-  translateX(d*220px) scale(1 - min(|d|,3)*0.12) rotateY(-35deg*sign(d));
+  translateX(d*stepPx) scale(1 - min(|d|,3)*0.12) rotateY(-35deg*sign(d))
+  (stepPx — кэш CSS-переменной --car-step, читается в refreshStep при
+  смене классов body; carousel.css уменьшает её до 150px при
+  body.view-carousel:not(.no-lyrics), ряд 340px → var(--car-row));
   #carousel-stage с perspective:1200px; рисуются только |d| <= 4;
   центральная ровная и ярче, дальние темнее. Колесо (100 ед deltaY = 1
   шаг) и стрелки меняют target; pos += (target-pos)*0.12 в rAF. Клик по
@@ -164,6 +167,16 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   body[data-theme] #carousel-bg { display:none } — в темах «Чёрная»,
   «Светлая», «Неон» размытая обложка скрыта, фон и панель плеера берутся
   из переменных темы (style.css); в «Обложка» виден размытый арт.
+  Караоке-окно: при body.view-carousel блок #lyrics (тот же элемент,
+  логика lyrics.js, без копии) становится стеклянной панелью слева
+  (position:fixed; left:24px; top:24px; bottom:140px; width:32vw;
+  z-index:11; прокрутка без полосы). При body.view-carousel:not(.no-lyrics)
+  #carousel-screen получает padding-left:calc(32vw + 48px) — карусель и
+  #carousel-now сдвинуты вправо, шаг/размер уменьшены; при body.no-lyrics
+  #lyrics скрыт style.css и карусель по центру всего окна. Колесо над
+  текстом листает только #lyrics (обработчик wheel висит на
+  #carousel-stage, окно текста вне него). При уходе из вида класс
+  view-carousel снимается — #lyrics возвращается в обычную раскладку.
   Смена темы мгновенная (CSS-переменные на body[data-theme]).
   Обложки: coverCandidates(sound) — XSound.pickCover (player.js:
   -large → -t500x500, затем исходный URL) + обложка из кэша /meta
