@@ -1,5 +1,34 @@
 # STATUS.md — XSOUND
 
+## Готово (кнопка списка объединена с шестерёнкой в одну)
+
+- **index.html**: #drawer — единая боковая панель с вкладками
+  «Треки»/«Настройки» (.drawer-tab, data-panel-tab); #panel-tracks
+  содержит всё прежнее содержимое списка (#playlist-url, #load-btn,
+  #status, #track-list, «Мои файлы») — те же id, копии не создавались;
+  #panel-settings — темы/вид/цвета. #drawer-toggle и #settings-modal
+  удалены; #settings-btn имеет aria-controls="drawer".
+- **settings.js**: управляет панелью (body.panel-open): вкладки
+  переключаются, по умолчанию открывается последняя использованная
+  (localStorage xsound.panelTab); открытие/закрытие шестерёнкой, клик
+  вне панели, Esc — capture + stopImmediatePropagation (не даёт home.js
+  вернуть в лесенку). old-функции isSettingsOpen/closeSettings/
+  openSettings заменены на openPanel/closePanel/isPanelOpen.
+- **player.js**: удалены drawerToggle, setDrawer и их обработчики —
+  воспроизведение не менялось.
+- **style.css**: body.drawer-open → body.panel-open; #drawer z-index 60
+  (выше #home-screen/#osu-screen 10, .row.controls 11, #home-back-btn
+  30); добавлены стили .drawer-head/.drawer-tabs/.drawer-tab;
+  .row.controls получены position:relative; z-index:11 — шестерёнка
+  (margin-left:auto в .controls-corner, без position/transform) одинаково
+  работает в видах «Карточки» и «Осу» до и после перехода в плеер;
+  стили #settings-modal/.settings-panel/.settings-head удалены.
+- **osu.css**: удалён хак body.main-osu #settings-btn position:fixed.
+- **osu.js**: проверка модалки в onKeydown заменена на
+  body.classList.contains('panel-open').
+- **home.js**: не менялся — capture-обработчик settings.js гасит Esc
+  при открытой панели раньше его bubble-обработчика.
+
 ## Готово (анимация клика по строке «Осу»)
 
 - **osu.js**: клик по строке лесенки — включается трек, строка доводится

@@ -687,11 +687,10 @@
   function onKeydown(e) {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     if (!isActive()) return;
-    // Не перехватываем стрелки в полях ввода и при открытых настройках.
+    // Не перехватываем стрелки в полях ввода и при открытой боковой панели.
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    const modal = document.getElementById('settings-modal');
-    if (modal && modal.classList.contains('open')) return;
+    if (document.body.classList.contains('panel-open')) return;
     e.preventDefault();
     // Стрелка двигает target ровно на один трек.
     target = clampTarget(target + (e.key === 'ArrowDown' ? 1 : -1));

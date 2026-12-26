@@ -232,18 +232,43 @@
     });
   }
 
-  // ---------- окно настроек ----------
+  // ---------- боковая панель: вкладки «Треки» и «Настройки» ----------
 
-  function isSettingsOpen() {
-    const modal = document.getElementById('settings-modal');
-    return Boolean(modal && modal.classList.contains('open'));
+  const PANEL_TAB_KEY = 'xsound.panelTab';
+
+  function loadPanelTab() {
+    try {
+      return localStorage.getItem(PANEL_TAB_KEY) === 'settings' ? 'settings' : 'tracks';
+    } catch (_) { return 'tracks'; }
   }
 
-  function openSettings() {
-    const modal = document.getElementById('settings-modal');
-    if (!modal) return;
-    modal.classList.add('open');
-    modal.removeAttribute('aria-hidden');
+  let panelTab = loadPanelTab(); // последняя использованная вкладка
+
+  function isPanelOpen() {
+    return document.body.classList.contains('panel-open');
+  }
+
+  function selectPanelTab(name) {
+    panelTab = name === 'settings' ? 'settings' : 'tracks';
+    save(PANEL_TAB_KEY, panelTab);
+    document.querySelectorAll('.drawer-tab').forEach((btn) => {
+      const active = btn.getAttribute('data-panel-tab') === panelTab;
+      btn.classList.toggle('drawer-tab--active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const tracksPane = document.getElementById('panel-tracks');
+    const settingsPane = document.getElementById('panel-settings');
+    if (tracksPane) tracksPane.hidden = panelTab !== 'tracks';
+    if (settingsPane) settingsPane.hidden = panelTab !== 'settings';
+  }
+
+  function openPanel() {
+    document.body.classList.add('panel-open');
+    const drawer = document.getElementById('drawer');
+    if (drawer) drawer.removeAttribute('aria-hidden');
+    const gear = document.getElementById('settings-btn');
+    if (gear) gear.setAttribute('aria-expanded', 'true');
+    selectPanelTab(panelTab); // открывается последняя использованная вкладка
     syncThemeButtons();
     syncViewButtons();
     const toggle = document.getElementById('art-colors-toggle');
@@ -252,11 +277,12 @@
     if (closeBtn) closeBtn.focus();
   }
 
-  function closeSettings() {
-    const modal = document.getElementById('settings-modal');
-    if (!modal) return;
-    modal.classList.remove('open');
-    modal.setAttribute('aria-hidden', 'true');
+  function closePanel() {
+    document.body.classList.remove('panel-open');
+    const drawer = document.getElementById('drawer');
+    if (drawer) drawer.setAttribute('aria-hidden', 'true');
+    const gear = document.getElementById('settings-btn');
+    if (gear) gear.setAttribute('aria-expanded', 'false');
   }
 
   function setArtColors(on) {
@@ -273,16 +299,28 @@
 
   function wire() {
     const gear = document.getElementById('settings-btn');
-    const modal = document.getElementById('settings-modal');
     const closeBtn = document.getElementById('settings-close');
     const toggle = document.getElementById('art-colors-toggle');
 
     if (gear) gear.addEventListener('click', function () {
-      if (isSettingsOpen()) closeSettings(); else openSettings();
+      if (isPanelOpen()) closePanel(); else openPanel();
     });
-    if (closeBtn) closeBtn.addEventListener('click', closeSettings);
-    if (modal) modal.addEventListener('click', function (e) {
-      if (e.target === modal) closeSettings(); // клик по затемнению
+    if (closeBtn) closeBtn.addEventListener('click', closePanel);
+
+    document.querySelectorAll('.drawer-tab').forEach((btn) => {
+      btn.addEventListener('click', function () {
+        selectPanelTab(btn.getAttribute('data-panel-tab'));
+      });
+    });
+
+    // Клик вне панели закрывает её. Клик по самой шестерёнке обрабатывает
+    // её собственный обработчик (переключение), его здесь пропускаем.
+    document.addEventListener('click', function (e) {
+      if (!isPanelOpen()) return;
+      const drawer = document.getElementById('drawer');
+      if (drawer && drawer.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('#settings-btn')) return;
+      closePanel();
     });
 
     document.querySelectorAll('.theme-btn[data-theme-value]').forEach((btn) => {
@@ -301,12 +339,12 @@
       setArtColors(toggle.checked);
     });
 
-    // Esc закрывает настройки; если они открыты, гасим и оставшийся Escape,
-    // чтобы не закрывать заодно выдвижную панель плейлиста.
+    // Esc закрывает панель; stopImmediatePropagation гасит и оставшийся
+    // Escape, чтобы не возвращаться в лесенку/на главную (home.js).
     window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && isSettingsOpen()) {
+      if (e.key === 'Escape' && isPanelOpen()) {
         e.stopImmediatePropagation();
-        closeSettings();
+        closePanel();
       }
     }, true);
 

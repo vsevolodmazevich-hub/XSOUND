@@ -9,7 +9,8 @@
 #osu-screen {
   position: fixed;
   inset: 0;
-  z-index: 10; /* как у #home-screen: ниже #drawer (20) и кнопки (30) */
+  z-index: 10; /* как у #home-screen: ниже .row.controls (11), #home-back-btn (30)
+     и #drawer (60) — шестерёнка поднята z-index'ом панели контролов */
   display: flex;
   /* Непрозрачная подложка (var(--panel) нижним слоем): слои под экраном
      (#stage, #bg) не просвечивают и не ловят клики — экран перекрывает всё inset:0. */
@@ -35,16 +36,6 @@ body.karaoke-open #osu-screen {
 /* Вид «Карточки» — стандартный #home-screen; при виде «Осу» он скрыт. */
 body.main-osu #home-screen {
   display: none;
-}
-
-/* Шестерёнка настроек в виде «Осу»: панель контролов #stage скрыта под
-   оверлеем — поднимаем кнопку поверх (та же кнопка, та же логика
-   openSettings/closeSettings в settings.js). */
-body.main-osu #settings-btn {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 15; /* выше #osu-screen (10), ниже #drawer (20) */
 }
 
 /* ---------- левая панель: плейлисты ---------- */

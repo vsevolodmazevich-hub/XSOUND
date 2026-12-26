@@ -2,9 +2,11 @@
    Режим с текстом (на body нет no-lyrics): обложка слева, текст справа,
    контролы панелью во всю ширину внизу. Режим без текста
    (body.no-lyrics): #lyrics скрыт, панель контролов — одна строка
-   фиксированной ширины по центру окна. В обоих режимах кнопки
-   #drawer-toggle/#settings-btn лежат в панели контролов после
-   громкости, в обёртке .controls-corner (без position/transform). */
+   фиксированной ширины по центру окна. В обоих режимах кнопка
+   #settings-btn (шестерёнка) лежит в панели контролов после громкости,
+   в обёртке .controls-corner (без position/transform); панель контролов
+   .row.controls поднята над оверлеями через z-index, чтобы шестерёнка
+   была видна и кликабельна в обоих видах главной. */
 
 :root {
   color-scheme: dark;
@@ -222,6 +224,12 @@ body {
   border-radius: 20px;
   padding: 10px 14px;
   flex-wrap: wrap;
+  /* Панель контролов поднята над оверлеями #home-screen/#osu-screen
+     (z-index 10): шестерёнка #settings-btn видна и кликабельна в обоих
+     видах главной. Сама кнопка при этом в потоке (flex), без
+     position:absolute/fixed и transform. */
+  position: relative;
+  z-index: 11;
 }
 
 /* Режим с текстом: панель контролов растягивается на всю ширину окна
@@ -378,7 +386,9 @@ input[type="text"]:focus {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-/* Выдвижная боковая панель */
+/* Единая боковая панель: вкладки «Треки» и «Настройки».
+   Выше всех остальных слоёв (z-index 60): #home-screen/#osu-screen — 10,
+   .row.controls — 11, #home-back-btn — 30. */
 
 #drawer {
   position: fixed;
@@ -386,7 +396,7 @@ input[type="text"]:focus {
   left: 0;
   bottom: 0;
   width: min(380px, 90vw);
-  z-index: 20;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -399,7 +409,15 @@ input[type="text"]:focus {
   transition: transform 0.25s ease;
 }
 
-body.drawer-open #drawer { transform: translateX(0); }
+body.panel-open #drawer { transform: translateX(0); }
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+}
 
 #drawer h1 {
   margin: 0;
@@ -408,10 +426,52 @@ body.drawer-open #drawer { transform: translateX(0); }
   letter-spacing: 8px;
 }
 
-/* Кнопки #drawer-toggle/#settings-btn в обоих режимах живут внутри
+/* Вкладки «Треки» / «Настройки» */
+
+.drawer-tabs {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.drawer-tab {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+
+.drawer-tab--active,
+.drawer-tab--active:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Тело панели: прокручивается; неактивная вкладка скрыта через hidden */
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: none;
+}
+
+.drawer-pane[hidden] { display: none; }
+
+/* Кнопка #settings-btn (шестерёнка) в обоих режимах живёт внутри
    панели контролов (в обёртке .controls-corner, после громкости).
    Никакого position:absolute/fixed, top/right/bottom/left, transform
-   и отрицательных margin — только flex-раскладка. */
+   и отрицательных margin — только flex-раскладка. Шестерёнка видна
+   в обоих видах главной, потому что .row.controls поднята над
+   оверлеями #home-screen/#osu-screen (z-index 10). */
 
 .controls-corner {
   display: flex;
@@ -421,17 +481,15 @@ body.drawer-open #drawer { transform: translateX(0); }
   flex-shrink: 0;
 }
 
-body.no-lyrics #drawer-toggle,
 body.no-lyrics #settings-btn {
-  flex: none; /* кнопки не сжимаются */
+  flex: none; /* кнопка не сжимается */
 }
 
-/* Режим с текстом: #drawer-toggle/#settings-btn лежат внутри
-   .row.controls (см. index.html) — прижаты к правому краю панели
-   через margin-left:auto; position:fixed/absolute им не нужен.
-   flex:none — чтобы кнопки не сжимались и не перекрывались. */
+/* Режим с текстом: #settings-btn лежит внутри .row.controls
+   (см. index.html) — прижат к правому краю панели через
+   margin-left:auto у .controls-corner; position не нужен.
+   flex:none — чтобы кнопка не сжималась и не перекрывалась. */
 
-body:not(.no-lyrics) .row.controls #drawer-toggle,
 body:not(.no-lyrics) .row.controls #settings-btn,
 body:not(.no-lyrics) .row.controls button,
 body:not(.no-lyrics) .row.controls #time {
@@ -608,44 +666,10 @@ body.no-lyrics #volume {
   display: none;
 }
 
-/* ---------- Кнопка-шестерёнка и окно настроек ---------- */
+/* ---------- Шестерёнка и содержимое вкладки «Настройки» ---------- */
 
-/* #settings-btn перенесён в панель контролов (см. выше) */
-
-#settings-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(6px);
-}
-
-#settings-modal.open { display: flex; }
-
-.settings-panel {
-  width: min(420px, 92vw);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 24px;
-  background: var(--drawer-bg);
-  backdrop-filter: blur(28px) saturate(160%);
-  border: 1px solid var(--glass-border);
-  border-radius: 20px;
-  box-shadow: var(--glass-shadow);
-  color: var(--text);
-}
-
-.settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.settings-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+/* #settings-btn перенесён в панель контролов (см. выше); содержимое
+   настроек живёт во вкладке «Настройки» боковой панели #drawer. */
 
 .settings-label {
   font-size: 12px;
@@ -744,8 +768,7 @@ input[type="text"],
 .track-row,
 #lyrics,
 #cover-wrap,
-#mini-panel,
-.settings-panel {
+#mini-panel {
   transition:
     background-color 0.4s ease,
     background 0.4s ease,

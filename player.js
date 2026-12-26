@@ -30,7 +30,6 @@
     bg: $('bg'),
     cover: $('cover'),
     artist: $('artist'),
-    drawerToggle: $('drawer-toggle'),
   };
 
   let widget = null;      // экземпляр SC.Widget
@@ -94,12 +93,6 @@
     els.cover.removeAttribute('src');
     els.seek.value = '0';
     els.time.textContent = fmtTime(0) + ' / --:--';
-  }
-
-  // Выдвижная боковая панель: открыта, когда body.drawer-open.
-  function setDrawer(open) {
-    document.body.classList.toggle('drawer-open', open);
-    els.drawerToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   // Валидация ссылки (T09): принимаем только https на soundcloud.com.
@@ -294,7 +287,6 @@
       currentSoundId = sound.id; // подсветка сразу, не дожидаясь событий виджета
       markCurrentRow();
     }
-    setDrawer(false); // панель больше не нужна — трек играет
     widget.skip(index);
     // Запасной вариант: если виджет не пришлёт событие, текст всё равно обновим.
     setTimeout(() => { if (widget) refreshCurrentSound(); }, 1200);
@@ -414,14 +406,6 @@
   function wireControls() {
     els.load.addEventListener('click', onLoadClicked);
     els.url.addEventListener('keydown', (e) => { if (e.key === 'Enter') onLoadClicked(); });
-
-    // Выдвижная боковая панель: открытие/закрытие по кнопке и Esc.
-    els.drawerToggle.addEventListener('click', () => {
-      setDrawer(!document.body.classList.contains('drawer-open'));
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') setDrawer(false);
-    });
 
     els.play.addEventListener('click', () => {
       if (!requireWidget()) return;

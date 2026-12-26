@@ -13,8 +13,13 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   SoundCloud oembed (https://soundcloud.com/oembed?format=json&url=...),
   принимает только цифры, отдаёт {title, author_name, thumbnail_url};
   429 проксируется как 429, ошибки сети — 502.
-- **index.html** — разметка: #settings-modal (темы, «Вид главной»,
-  «Цвета из обложки»), #drawer (ввод плейлиста, #track-list, «Мои файлы»),
+- **index.html** — разметка: #drawer — единая боковая панель (z-index 60,
+  выше всех слоёв) с вкладками .drawer-tab «Треки»/«Настройки»:
+  #panel-tracks (ввод плейлиста #playlist-url, #load-btn, #track-list,
+  «Мои файлы») и #panel-settings (темы, «Вид главной», «Цвета из
+  обложки»); #drawer-toggle и #settings-modal удалены. Панель
+  открывается кнопкой-шестерёнкой #settings-btn в .row.controls
+  (margin-left:auto, в потоке).
   #stage (левая колонка: обложка, название/автор, контролы, #widget-host;
   правая колонка #lyrics — караоке). Порядок скриптов: settings.js,
   lyrics.js, player.js, local.js, home.js, osu.js.
@@ -56,8 +61,8 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   «ссылка + Загрузить» через window.XSPlaylists.load) и список сохранённых
   плейлистов (клик — загрузка; перерисовка на polling-тике). Если
   плейлистов нет — по центру вместо надписи показывается та же форма.
-  #settings-btn при body.main-osu поднят position:fixed (z-index 15),
-  #osu-screen имеет непрозрачную подложку var(--panel).
+  #osu-screen имеет непрозрачную подложку var(--panel); шестерёнка
+  #settings-btn поднята над оверлеем z-index'ом .row.controls (11).
   Клик по строке: включение трека, доводка target к кликнутому, анимация
   0.35 с (выбранная scale 1.05, остальные translateX 140px + opacity 0),
   затем body.karaoke-open; MutationObserver при снятии karaoke-open
@@ -66,7 +71,11 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   через body[data-theme] + CSS-переменные в style.css), акцентные цвета из
   обложки (xsound.artColors: canvas 32×32 → два насыщенных цвета →
   --accent/--accent-rgb/--accent-2/--on-accent), «Вид главной»
-  (xsound.mainView: cards/osu → body.main-osu).
+  (xsound.mainView: cards/osu → body.main-osu). Управляет единой
+  боковой панелью #drawer (body.panel-open): вкладки «Треки»/«Настройки»
+  (последняя использованная — xsound.panelTab), открытие/закрытие
+  шестерёнкой, Esc (capture + stopImmediatePropagation — не даёт
+  home.js закрыть караоке), клик вне панели.
 - **lyrics.js** — правая колонка #lyrics: текст караоке (строчная
   подсветка текущего трека); при открытии ставится body.karaoke-open
   (главный экран скрывается).
@@ -79,13 +88,15 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
 
 - **style.css** — базовые переменные тем (body[data-theme]: cover/black/
   light/neon), .glass-btn, .theme-btn, .track-row, контролы (#stage).
+  .row.controls поднята position:relative z-index 11 (шестерёнка видна
+  и кликабельна в обоих видах главной без position-хаков); #drawer —
+  z-index 60, выше всех слоёв; стили вкладок .drawer-tabs/.drawer-tab.
 - **home.css** — карточки главной (#home-screen: z-index 10).
 - **osu.css** — вид «Осу» (#osu-screen: z-index 10, непрозрачная
   подложка var(--panel), скрыт при body:not(.main-osu) и
   body.karaoke-open; #osu-side — левая панель плейлистов; #osu-ladder
   flex-остаток справа; .osu-row position:absolute right:0, transition
-  top/height/left 0.2s, фоновый слой blur(14px) brightness(0.45); при
-  body.main-osu #settings-btn position:fixed z-index 15).
+  top/height/left 0.2s, фоновый слой blur(14px) brightness(0.45)).
 
 ## Документация
 
