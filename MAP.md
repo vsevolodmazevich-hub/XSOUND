@@ -159,6 +159,12 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   «таблетку» и плеер. Список: getSounds каждые 1,5 с, пока вид
   активен (MutationObserver). Плейлиста нет — форма «ссылка +
   Загрузить» (XSPlaylists.load).
+  Темы (carousel.css): все цвета — var() без фолбэков (#carousel-screen
+  --panel, noart --glass, ♪ --accent, центральная rgba(var(--accent-rgb)));
+  body[data-theme] #carousel-bg { display:none } — в темах «Чёрная»,
+  «Светлая», «Неон» размытая обложка скрыта, фон и панель плеера берутся
+  из переменных темы (style.css); в «Обложка» виден размытый арт.
+  Смена темы мгновенная (CSS-переменные на body[data-theme]).
   Обложки: coverCandidates(sound) — XSound.pickCover (player.js:
   -large → -t500x500, затем исходный URL) + обложка из кэша /meta
   (XSMeta.lookup); img.onerror идёт по цепочке кандидатов, все

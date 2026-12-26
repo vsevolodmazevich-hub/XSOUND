@@ -10,7 +10,13 @@
    width:min(900px, 100vw - 48px). Верхней строки (выбор плейлиста,
    поиск, шестерёнка) больше нет: шестерёнка — существующая
    #settings-btn в панели плеера, выбор плейлистов — в #drawer
-   (вкладка «Треки»). Цвета берутся из CSS-переменных темы.
+   (вкладка «Треки»). Цвета берутся из CSS-переменных темы
+   (style.css, body[data-theme]); смена темы мгновенная, без
+   перезапуска — всё через var().
+   Фон вида зависит от темы: «Обложка» (data-theme нет) — размытая
+   обложка (#carousel-bg); «Чёрная»/«Светлая»/«Неон» — слой обложки
+   скрыт (body[data-theme] #carousel-bg { display:none }), виден
+   фон темы (--panel/--page-bg) и панель плеера (--glass).
    Карусель занимает среднюю зону и не заезжает на часы и плеер
    (padding --car-top/--car-bottom). */
 
@@ -31,7 +37,7 @@ body.karaoke-open #carousel-screen {
   flex-direction: column;
   align-items: center;
   overflow: hidden;
-  background: var(--panel, #1a1a1f);
+  background: var(--panel);
   transition: opacity 0.25s ease, visibility 0.25s ease;
   padding-top: var(--car-top);
   padding-bottom: var(--car-bottom);
@@ -109,7 +115,7 @@ body.main-carousel #home-screen {
   display: flex !important; /* layout() скрывает display, класс держит заглушку */
   align-items: center;
   justify-content: center;
-  background: var(--glass, rgba(255, 255, 255, 0.06));
+  background: var(--glass);
   border-radius: 20px;
 }
 
@@ -120,14 +126,23 @@ body.main-carousel #home-screen {
 .carousel-row--noart::after {
   content: '♪';
   font-size: 96px;
-  color: var(--accent, #ff5500);
+  color: var(--accent);
   opacity: 0.7;
 }
 
 /* Центральная — ровная и ярче (layout() ставит filter/opacity по d). */
 .carousel-row--center img {
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65),
-    0 0 0 2px rgba(var(--accent-rgb, 255, 85, 0), 0.35);
+    0 0 0 2px rgba(var(--accent-rgb), 0.35);
+}
+
+/* В темах «Чёрная»/«Светлая»/«Неон» размытая обложка не показывается:
+   фон даёт тема (--panel у #carousel-screen, --page-bg у body),
+   как у обычного плеера (style.css: body[data-theme] #bg{display:none}).
+   Панель плеера — общая .row.controls из style.css (var(--glass)) —
+   в этих темах выглядит соответственно теме сразу, без перезапуска. */
+body[data-theme] #carousel-bg {
+  display: none;
 }
 
 .carousel-empty-title {
