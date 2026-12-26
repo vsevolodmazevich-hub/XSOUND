@@ -1,5 +1,25 @@
 # STATUS.md — XSOUND
 
+## Готово (новый вид главной «Карусель»)
+
+- **carousel.js / carousel.css**: третий вариант «Вид главной» —
+  «Карусель» (settings.js: VIEWS += 'carousel', класс body.main-carousel
+  на body; кнопка data-view-value="carousel" в index.html; carousel.css
+  и carousel.js подключены в index.html — main.js отдаёт их как статику
+  без правок). Треки текущего плейлиста — крупные обложки (340px) по
+  центру в ряд: d = i - pos; translateX(d*220px) scale(1 -
+  min(|d|,3)*0.12) rotateY(-35deg*sign(d)), #carousel-stage с
+  perspective:1200px; рисуются только |d| <= 4; центральная ровная и
+  ярче, дальние темнее (brightness/opacity). Управление: колесо
+  (накопление deltaY, 100 ед = 1 шаг) и стрелки ←/→/↑/↓ меняют target
+  на 1; pos += (target-pos)*0.12 в requestAnimationFrame. Клик по
+  боковой обложке центрирует, по центральной включает трек
+  (XSound.playSoundById). Под центральной — #carousel-now: название и
+  автор. Список треков: XSound.getSounds каждые 1,5 с, пока вид активен
+  (MutationObserver на class body; класс view-carousel ставится
+  carousel.js). Плейлиста нет — форма «ссылка + Загрузить»
+  (XSPlaylists.load). Другие виды не менялись.
+
 ## Готово (главная: панели плеера и «что играет» объединены)
 
 - **home.js / home.css**: на главной с карточками две нижние панели

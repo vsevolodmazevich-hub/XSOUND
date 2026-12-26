@@ -1,5 +1,5 @@
 // settings.js — XSOUND: темы оформления, акцентные цвета из обложки и
-// вид главной («Карточки» или «Осу», xsound.mainView).
+// вид главной («Карточки», «Осу» или «Карусель», xsound.mainView).
 //
 // Теммы (сохраняются в localStorage xsound.theme):
 //   cover  — «Обложка» (исходный тёмный вид, как было раньше),
@@ -25,7 +25,7 @@
   const FALLBACK_ACCENT = '#ff5500';
   const FALLBACK_RGB = '255, 85, 0';
   const THEMES = ['cover', 'black', 'light', 'neon'];
-  const VIEWS = ['cards', 'osu'];
+  const VIEWS = ['cards', 'osu', 'carousel'];
 
   const root = document.documentElement;
 
@@ -215,11 +215,13 @@
 
   // ---------- вид главной ----------
 
-  // «Осу» включает body.main-osu: #home-screen скрывается, #osu-screen
-  // (osu.js) показывает лесенку треков. Выбор сохраняется в localStorage.
+  // Вид ставит класс на body: «Осу» — main-osu (лесенка в osu.js),
+  // «Карусель» — main-carousel (обложки в carousel.js); #home-screen
+  // скрывается CSS-ом соответствующего вида. Выбор — в localStorage.
   function applyMainView(name) {
     mainView = VIEWS.indexOf(name) !== -1 ? name : 'cards';
     document.body.classList.toggle('main-osu', mainView === 'osu');
+    document.body.classList.toggle('main-carousel', mainView === 'carousel');
     save(VIEW_KEY, mainView);
     syncViewButtons();
   }
@@ -359,6 +361,7 @@
   function init() {
     if (theme !== 'cover') document.body.setAttribute('data-theme', theme);
     document.body.classList.toggle('main-osu', mainView === 'osu');
+    document.body.classList.toggle('main-carousel', mainView === 'carousel');
     wire();
     syncThemeButtons();
     syncViewButtons();

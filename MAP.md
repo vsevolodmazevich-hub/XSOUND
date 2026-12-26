@@ -19,7 +19,9 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   «Мои файлы») и #panel-settings (темы, «Вид главной», «Цвета из
   обложки»); #drawer-toggle и #settings-modal удалены. Панель
   открывается кнопкой-шестерёнкой #settings-btn в .row.controls
-  (margin-left:auto, в потоке).
+  (margin-left:auto, в потоке). В «Виде главной» три кнопки: карточки,
+  осy, карусель (data-view-value="carousel"). Порядок скриптов дополнен
+  carousel.js после osu.js; carousel.css подключён в <head>.
   #stage (левая колонка: обложка, название/автор, контролы, #widget-host;
   правая колонка #lyrics — караоке). Порядок скриптов: settings.js,
   lyrics.js, player.js, local.js, home.js, osu.js.
@@ -81,7 +83,8 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   через body[data-theme] + CSS-переменные в style.css), акцентные цвета из
   обложки (xsound.artColors: canvas 32×32 → два насыщенных цвета →
   --accent/--accent-rgb/--accent-2/--on-accent), «Вид главной»
-  (xsound.mainView: cards/osu → body.main-osu). Управляет единой
+  (xsound.mainView: cards/osu/carousel → body.main-osu или
+  body.main-carousel). Управляет единой
   боковой панелью #drawer (body.panel-open): вкладки «Треки»/«Настройки»
   (последняя использованная — xsound.panelTab), открытие/закрытие
   шестерёнкой, Esc (capture + stopImmediatePropagation — не даёт
@@ -119,6 +122,18 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   max-height 40vh), переопределённая .row.controls (fixed, left:16px,
   bottom:110px, width calc(40vw - 32px), gap:8px), #seek flex:1
   min-width:60px, #volume width:80px; всё скрыто при body:not(.view-osu).
+
+- **carousel.js / carousel.css** — главный экран «Карусель» (включение:
+  класс body.main-carousel, вид активен — body.view-carousel): обложки
+  треков текущего плейлиста в ряд с поворотом вдоль Y. d = i - pos;
+  translateX(d*220px) scale(1 - min(|d|,3)*0.12) rotateY(-35deg*sign(d));
+  #carousel-stage с perspective:1200px; рисуются только |d| <= 4;
+  центральная ровная и ярче, дальние темнее. Колесо (100 ед deltaY = 1
+  шаг) и стрелки меняют target; pos += (target-pos)*0.12 в rAF. Клик по
+  боковой центрирует, по центральной — XSound.playSoundById(id, true).
+  #carousel-now — название и автор под центральной. Список: getSounds
+  каждые 1,5 с, пока вид активен (MutationObserver). Плейлиста нет —
+  форма «ссылка + Загрузить» (XSPlaylists.load).
 
 ## Документация
 
