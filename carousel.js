@@ -50,6 +50,8 @@
   let pollTimer = null;
   let rafId = null;
   let rowEls = [];            // DOM-обложки, индекс = индекс трека
+  let desiredId = null;       // id играющего трека виджета (ждёт список)
+  let lastTrackId = null;     // id уже отцентрованного трека (не дёргать)
 
   // Строка выбора плейлиста (над панелью плеера):
   // visible при body.view-carousel и пока плейлист не загружен (sounds пусто).
@@ -78,6 +80,12 @@
     }
     sounds = next;
     rebuildRows();
+    // Список мог догрузиться: ставим позицию на играющий трек виджета,
+    // если он ещё не найден в списке (без сброса на 0).
+    if (desiredId != null) {
+      const di = indexOfId(desiredId);
+      if (di >= 0) applyCurrent(di);
+    }
     updateEmpty();
     updateNow();
     syncPicker();
@@ -347,16 +355,58 @@
   function onTrackEvent(event) {
     if (!isActive()) return;
     const id = event.detail && event.detail.id;
-    if (id == null) return;
+    // Центрируем только новый трек (дальше/назад/конец песни); повторные
+    // события с тем же id позицию не трогают — пока пользователь листает
+    // сам, ничего не дёргаем.
+    if (id == null || id === lastTrackId) return;
+    lastTrackId = id;
+    desiredId = id;
+    const i = indexOfId(id);
+    if (i >= 0) applyCurrent(i);
+  }
+
+  // ---------- привязка позиции к играющему треку виджета ----------
+
+  function indexOfId(id) {
     for (let i = 0; i < sounds.length; i++) {
-      if (sounds[i] && sounds[i].id === id) {
-        target = i;
-        clampTarget();
-        ensureLoop();
-        queueMeta();
-        return;
-      }
+      if (sounds[i] && sounds[i].id === id) return i;
     }
+    return -1;
+  }
+
+  // Ставит pos и target сразу на трек с индексом i (без прокрутки от
+  // начала). Работает и на паузе; если списка ещё нет — desiredId
+  // сохраняется и применяется в syncList, когда трек появится.
+  function applyCurrent(i) {
+    if (i < 0 || i >= sounds.length) return;
+    desiredId = null;
+    target = i;
+    clampTarget();
+    pos = i;
+    layout();
+    ensureLoop();
+    queueMeta();
+  }
+
+  // При показе вида спрашиваем плеер, какой трек играет (единый источник —
+  // XSound.getCurrentTrack в player.js: поиск по id, индекс — запасной).
+  function alignToCurrent() {
+    if (!window.XSound || typeof window.XSound.getCurrentTrack !== 'function') return;
+    window.XSound.getCurrentTrack((cur) => {
+      if (!cur) return;
+      if (cur.id != null) {
+        lastTrackId = cur.id;
+        desiredId = cur.id;
+        const i = indexOfId(cur.id);
+        if (i >= 0) applyCurrent(i);
+      } else if (cur.index >= 0 && cur.index < sounds.length) {
+        // Запасной путь: id нет, но индекс известен — запоминаем и центрируем.
+        const id = sounds[cur.index] && sounds[cur.index].id;
+        if (id != null) lastTrackId = id;
+        desiredId = id == null ? null : id;
+        applyCurrent(cur.index);
+      }
+    });
   }
 
   function onWheel(e) {
@@ -591,6 +641,7 @@
       lastActive = isActive();
       if (isActive()) {
         document.body.classList.add('view-carousel');
+        alignToCurrent(); // каждый показ вида — на играющий трек виджета
         startPolling();
         ensureLoop();
       } else {

@@ -33,8 +33,11 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   события документа `xsound:track` (id, title, artist, artwork, duration,
   permalink, playlistUrl) и `xsound:playing` ({playing}). Публичный API
   `window.XSound`: loadPlaylist(url), playSoundById(id, autoplay),
-  getSounds(cb), pauseWidget(), pickCover(src). Логику воспроизведения не
-  трогать — другие файлы используют только этот API.
+  getSounds(cb), pauseWidget(), pickCover(src), getCurrentTrack(cb) —
+  единый источник текущего трека для видов: cb({id, index}); основной
+  путь widget.getCurrentSound + поиск в списке по id, запасной —
+  widget.getCurrentSoundIndex, cb(null) нет виджета. Логику
+  воспроизведения не трогать — другие файлы используют только этот API.
 - **home.js / home.css** — главный экран «Карточки» (#home-screen,
   z-index 10): карточки сохранённых плейлистов (localStorage
   xsound.playlists, поле cover — обложка плейлиста) и история, обложки
@@ -42,7 +45,13 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   list() — копия массива сохранённых плейлистов, load(url) — загрузка
   (тот же localStorage и та же функция добавления, используется osu.js).
 - **osu.js / osu.css** — главный экран «Осу» (включение: класс
-  body.main-osu): треки текущего плейлиста вертикальной лесенкой в правой
+  body.main-osu): при каждом показе вида (watchBodyClass →
+  alignToCurrent) позиция ставится сразу на играющий трек виджета
+  (XSound.getCurrentTrack; pos=target=индекс, без прокрутки от 0, работает
+  на паузе); если список не загрузился — id запоминается (desiredId) и
+  применяется в syncList; xsound:track с новым id центрирует трек
+  (lastTrackId — повторные события позицию не трогают). Треки текущего
+  плейлиста вертикальной лесенкой в правой
   части окна (ширина 60%). sel — выбранный трек, всегда по центру; высота
   и отступ строк зависят от d = |i − sel| (130/112/94/80 px; 0/32/64/96 px;
   зазор 2 px; рисуются d ≤ 6). Прокрутка: e.deltaY суммируется, каждые 100
@@ -153,7 +162,11 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   controls-corner больше не скрывается; панель #drawer, z-index 60,
   выше карусели, z-index 10). Стрелки ←/→ и кнопки «назад/дальше»
   панели плеера листают карусель к треку: событие xsound:track
-  (onTrackEvent) центрирует играющий трек; стрелки в полях ввода
+  (onTrackEvent) центрирует играющий трек; при каждом показе вида
+  (watchBodyClass → alignToCurrent) позиция ставится сразу на играющий
+  трек виджета (XSound.getCurrentTrack, pos=target без прокрутки от 0,
+  работает на паузе); список не загрузился — id запоминается (desiredId)
+  и применяется в syncList; стрелки в полях ввода
   (INPUT/TEXTAREA) не перехватываются. Форма «ссылка + Загрузить» в
   центре (#carousel-empty) показывается только когда сохранённых
   плейлистов нет совсем (XSPlaylists.list().length === 0).

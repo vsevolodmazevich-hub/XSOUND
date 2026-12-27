@@ -62,6 +62,8 @@
   let metaPollTimer = null;
   let playlistUrl = '';  // ссылка текущего плейлиста (для кэша метаданных)
   let metaCache = null;  // {id: {title, artist, cover}} — кэш по ссылке плейлиста
+  let desiredId = null;  // id играющего трека виджета (ждёт загрузки списка)
+  let lastTrackId = null; // id уже отцентрованного трека (не дёргать повторно)
 
   // Анимация: клик по строке → анимация → экран плеера
   let animating = false;        // анимация идёт (строки заблокированы)
@@ -554,7 +556,16 @@
   function onTrackEvent(e) {
     const d = e.detail;
     updateNowCover(d);
-    if (!d || !d.playlistUrl || d.playlistUrl === playlistUrl) return;
+    if (!d || d.id == null) return;
+    // Новый играющий трек (дальше/назад/конец песни): центрируем его.
+    // Повторные события с тем же id позицию не трогаем — пока пользователь
+    // сам листает, ничего не дёргаем.
+    if (d.id !== lastTrackId) {
+      lastTrackId = d.id;
+      desiredId = d.id;
+      centerOnCurrent();
+    }
+    if (!d.playlistUrl || d.playlistUrl === playlistUrl) return;
     playlistUrl = d.playlistUrl;
     metaCache = loadMeta(playlistUrl);
     // Подтягиваем уже известные названия по id (кэш переживает смену плейлиста).
@@ -565,11 +576,57 @@
       if (m.artist && !cur.artist) cur.artist = m.artist;
       if (m.cover && !cur.cover) cur.cover = m.cover;
     }
-    pos = 0;
-    target = 0;
     wheelAcc = 0;
     refreshRows();
+    centerOnCurrent();
     startMetaPolling();
+  }
+
+  // ---------- привязка позиции к играющему треку виджета ----------
+
+  function indexOfId(id) {
+    for (let i = 0; i < sounds.length; i++) {
+      if (sounds[i] && sounds[i].id === id) return i;
+    }
+    return -1;
+  }
+
+  // Ставит pos и target сразу на трек с id (без прокрутки от начала).
+  // Работает и на паузе. Если списка ещё нет — запоминает id и применит
+  // его в syncList, когда трек появится; выбор на 0 не сбрасывается.
+  function centerOnCurrent() {
+    if (desiredId == null) return;
+    const i = indexOfId(desiredId);
+    if (i < 0) return;
+    desiredId = null;
+    wheelAcc = 0;
+    pos = i;
+    target = i;
+    position();
+  }
+
+  // При показе вида спрашиваем плеер, какой трек играет, и ставим позицию
+  // на него. Источник истины — XSound.getCurrentTrack (player.js): там
+  // поиск по id, индекс — только запасной вариант.
+  function alignToCurrent() {
+    if (!window.XSound || typeof window.XSound.getCurrentTrack !== 'function') return;
+    window.XSound.getCurrentTrack((cur) => {
+      if (!cur) return;
+      if (cur.id != null) {
+        lastTrackId = cur.id;
+        desiredId = cur.id;
+        centerOnCurrent();
+      } else if (cur.index >= 0 && cur.index < sounds.length) {
+        // Запасной путь: id нет, но индекс известен — центрируем и запоминаем его.
+        const id = sounds[cur.index] && sounds[cur.index].id;
+        lastTrackId = id == null ? lastTrackId : id;
+        desiredId = id == null ? null : id;
+        wheelAcc = 0;
+        pos = cur.index;
+        target = cur.index;
+        position();
+      }
+    });
   }
 
   // ---------- полоса плейлистов (над панелью плеера) ----------
@@ -702,6 +759,15 @@
     sounds = Array.isArray(list) ? list : [];
     for (const el of rows.values()) el.remove();
     rows.clear();
+    // Список мог догрузиться: если ждали играющий трек — ставим на него
+    // сейчас (пункт «если список ещё не загрузился»).
+    if (desiredId != null && indexOfId(desiredId) >= 0) {
+      lastTrackId = desiredId;
+      desiredId = null;
+      wheelAcc = 0;
+      pos = indexOfId(lastTrackId);
+      target = pos;
+    }
     pos = Math.max(0, Math.min(sounds.length - 1, pos));
     target = clampTarget(target);
     position();
@@ -804,6 +870,7 @@
   // анимацию лесенки — возврат на тот же трек.
   function watchBodyClass() {
     let wasKaraoke = false;
+    let wasActive = false;
     const sync = () => {
       const kar = document.body.classList.contains('karaoke-open');
       if (kar !== wasKaraoke) {
@@ -813,8 +880,14 @@
       // body.view-osu — только когда лесенка показана: ставится при
       //isActive(), снимается при переходе в плеер/другие виды.
       document.body.classList.toggle('view-osu', isActive());
-      if (isActive()) startPolling();
-      else stopPolling();
+      if (isActive()) {
+        if (!wasActive) alignToCurrent(); // каждый показ вида — на играющий трек
+        wasActive = true;
+        startPolling();
+      } else {
+        wasActive = false;
+        stopPolling();
+      }
     };
     sync();
     const observer = new MutationObserver(sync);

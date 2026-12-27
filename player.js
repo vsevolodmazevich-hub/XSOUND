@@ -506,7 +506,37 @@
     if (widget && isPlaying) widget.pause();
   }
 
-  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget, pickCover: coverCandidates };
+  // Единая точка для других видов (osu.js, carousel.js): текущий трек
+  // виджета. Основной путь — widget.getCurrentSound: ищем трек по id в кэше
+  // списка (findSoundIndex). Запасной вариант — widget.getCurrentSoundIndex
+  // (если виджет не отдал сам трек или id не найден в списке). callback
+  // получает {id, index}: index = -1, если posición определить не удалось;
+  // вид сам повторит попытку, когда список загрузится.
+  function getCurrentTrack(callback) {
+    if (typeof callback !== 'function') return;
+    if (!widget) { callback({ id: null, index: -1 }); return; }
+    let answered = false;
+    const deliver = (id, index) => {
+      if (answered) return;
+      answered = true;
+      callback({ id: id == null ? null : id, index: index == null ? -1 : index });
+    };
+    try {
+      widget.getCurrentSound((sound) => {
+        if (sound && sound.id != null) deliver(sound.id, findSoundIndex(sound.id));
+        else deliver(null, -1);
+      });
+    } catch (_) { /* ниже — запасной путь */ }
+    // Если getCurrentSound промолчал — индекс из widget.getCurrentSoundIndex.
+    setTimeout(() => {
+      if (answered) return;
+      try {
+        widget.getCurrentSoundIndex((index) => deliver(null, typeof index === 'number' ? index : -1));
+      } catch (_) { deliver(null, -1); }
+    }, 300);
+  }
+
+  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget, pickCover: coverCandidates, getCurrentTrack: getCurrentTrack };
 
   function init() {
     wireControls();
