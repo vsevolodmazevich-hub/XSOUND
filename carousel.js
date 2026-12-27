@@ -51,6 +51,13 @@
   let rafId = null;
   let rowEls = [];            // DOM-обложки, индекс = индекс трека
 
+  // Строка выбора плейлиста (над панелью плеера):
+  // visible при body.view-carousel и пока плейлист не загружен (sounds пусто).
+  const PICKER_TIMEOUT = 15000; // 15 с на загрузку треков
+  let pickerState = 'none';     // none | loading | failed
+  let pickerTimer = null;
+  let pickerKey = '';            // ключ ряда: состояние + сохранённые плейлисты
+
   const els = {};
 
   // ---------- активация вида ----------
@@ -65,6 +72,7 @@
     const next = Array.isArray(list) ? list.filter(Boolean) : [];
     if (sameIds(sounds, next)) {
       updateEmpty();
+      syncPicker();
       queueMeta();
       return;
     }
@@ -72,6 +80,7 @@
     rebuildRows();
     updateEmpty();
     updateNow();
+    syncPicker();
     queueMeta();
   }
 
@@ -379,6 +388,97 @@
     els.empty.hidden = saved !== 0;
   }
 
+  // ---------- строка выбора плейлиста ----------
+  // Показывается при body.view-carousel, пока плейлист не загружен
+  // (sounds пусто). Класс body.carousel-picker включает её в CSS.
+
+  function savedPlaylists() {
+    return (window.XSPlaylists && typeof window.XSPlaylists.list === 'function')
+      ? window.XSPlaylists.list() : [];
+  }
+
+  function syncPicker() {
+    const show = isActive() && sounds.length === 0;
+    document.body.classList.toggle('carousel-picker', show);
+    if (show) {
+      positionPicker();
+      // Не пересобирать ряд на каждом опросе getSounds (иначе поле
+      // ссылки теряет фокус): только при смене состояния или списка.
+      const key = pickerState + '|' + savedPlaylists().length + '|' +
+        savedPlaylists().map(function (p) { return p && p.url; }).join(',');
+      if (key !== pickerKey) {
+        pickerKey = key;
+        renderPicker();
+      }
+    } else {
+      if (pickerTimer) { clearTimeout(pickerTimer); pickerTimer = null; }
+      pickerState = 'none';
+      pickerKey = '';
+    }
+  }
+
+  // Строка на 16px выше панели плеера (.row.controls, bottom:24px).
+  function positionPicker() {
+    const controls = document.querySelector('.row.controls');
+    const h = controls ? controls.getBoundingClientRect().height : 56;
+    els.picker.style.bottom = Math.round(24 + h + 16) + 'px';
+  }
+
+  function renderPicker() {
+    els.pickerStatus.textContent = pickerState === 'loading' ? 'Загружаю…'
+      : pickerState === 'failed' ? 'Не удалось загрузить' : '';
+    els.pickerStatus.hidden = pickerState === 'none';
+    // Кнопки скрыты только пока грузится; при ошибке выбор возвращается.
+    els.pickerRow.hidden = pickerState === 'loading';
+    if (pickerState !== 'none') {
+      const addBtn = els.pickerRow.querySelector('.carousel-pl-btn--add');
+      if (addBtn) els.pickerAddForm.hidden = addBtn.hidden;
+      return;
+    }
+    els.pickerRow.replaceChildren();
+    const saved = savedPlaylists();
+    for (let i = 0; i < saved.length; i++) {
+      const pl = saved[i] || {};
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'carousel-pl-btn';
+      btn.textContent = pl.title ? String(pl.title) : String(pl.url || '');
+      btn.addEventListener('click', function () { startLoad(pl.url); });
+      els.pickerRow.appendChild(btn);
+    }
+    // «+ Добавить» — показывает поле ссылки; если плейлистов нет — видно сразу.
+    els.pickerAddForm.hidden = saved.length !== 0;
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'carousel-pl-btn carousel-pl-btn--add';
+    addBtn.textContent = '+ Добавить';
+    addBtn.addEventListener('click', function () {
+      els.pickerAddForm.hidden = !els.pickerAddForm.hidden;
+      const input = els.pickerAddForm.querySelector('input');
+      if (input && !els.pickerAddForm.hidden) input.focus();
+    });
+    els.pickerRow.appendChild(addBtn);
+    els.pickerRow.appendChild(els.pickerAddForm);
+  }
+
+  // Загрузка плейлиста существующей функцией (XSPlaylists.load — без
+  // автопроизведения). 15 с на треки; по таймауту — «Не удалось загрузить».
+  function startLoad(url) {
+    if (!url || pickerState === 'loading') return;
+    pickerState = 'loading';
+    renderPicker();
+    if (pickerTimer) clearTimeout(pickerTimer);
+    pickerTimer = setTimeout(function () {
+      pickerTimer = null;
+      if (!isActive() || sounds.length !== 0) { pickerState = 'none'; return; }
+      pickerState = 'failed';
+      renderPicker();
+    }, PICKER_TIMEOUT);
+    if (window.XSPlaylists && typeof window.XSPlaylists.load === 'function') {
+      window.XSPlaylists.load(url);
+    }
+  }
+
   function buildAddForm() {
     const form = document.createElement('div');
     form.className = 'carousel-add-form';
@@ -392,9 +492,8 @@
     const load = function () {
       const url = input.value.trim();
       if (!url) return;
-      if (window.XSPlaylists && typeof window.XSPlaylists.load === 'function') {
-        window.XSPlaylists.load(url);
-      }
+      input.value = '';
+      startLoad(url);
     };
     btn.addEventListener('click', load);
     input.addEventListener('keydown', function (e) {
@@ -459,6 +558,25 @@
 
     els.screen.append(els.stage, els.now, els.empty);
     document.body.appendChild(els.screen);
+
+    // Строка выбора плейлиста: кнопки в ряд с горизонтальной прокруткой,
+    // статус («Загружаю…» / «Не удалось загрузить») и форма ссылки.
+    els.picker = document.createElement('div');
+    els.picker.id = 'carousel-pickerbar';
+    els.pickerStatus = document.createElement('div');
+    els.pickerStatus.className = 'carousel-picker-status';
+    els.pickerStatus.hidden = true;
+    els.pickerRow = document.createElement('div');
+    els.pickerRow.className = 'carousel-picker-row';
+    els.pickerRow.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      els.pickerRow.scrollLeft += e.deltaY;
+    }, { passive: false });
+    els.pickerAddForm = buildAddForm();
+    els.pickerAddForm.classList.add('carousel-picker-addform');
+    els.pickerAddForm.hidden = true;
+    els.picker.append(els.pickerStatus, els.pickerRow);
+    document.body.appendChild(els.picker);
   }
 
   let lastActive = null;
@@ -477,6 +595,7 @@
         ensureLoop();
       } else {
         document.body.classList.remove('view-carousel');
+        document.body.classList.remove('carousel-picker');
         stopPolling();
         if (rafId != null) { cancelAnimationFrame(rafId); rafId = null; }
         pos = 0; target = 0;

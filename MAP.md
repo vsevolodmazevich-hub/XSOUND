@@ -157,6 +157,20 @@ Electron-приложение: проигрыватель SoundCloud-плейл�
   (INPUT/TEXTAREA) не перехватываются. Форма «ссылка + Загрузить» в
   центре (#carousel-empty) показывается только когда сохранённых
   плейлистов нет совсем (XSPlaylists.list().length === 0).
+  Строка выбора плейлиста над панелью плеера (#carousel-pickerbar,
+  carousel.js/css): видна только при body.view-carousel +
+  body.carousel-picker (класс ставит syncPicker, когда вид активен и
+  sounds пуст). position:fixed; left:50%; transform:translateX(-50%);
+  width:min(900px, 100vw - 48px); bottom задаёт positionPicker()
+  (16px выше панели плеера); стеклянная, цвета из переменных темы.
+  Ряд кнопок сохранённых плейлистов (XSPlaylists.list, textContent)
+  с горизонтальной прокруткой (колесо → scrollLeft) и кнопка
+  «+ Добавить» (поле ссылки + «Загрузить»; если плейлистов нет —
+  поле видно сразу). Клик по плейлисту → startLoad(): существующая
+  XSPlaylists.load(url) без автопроизведения, статус «Загружаю…»,
+  таймаут 15 с → «Не удалось загрузить» и возврат выбора; треки
+  пришли → строка скрыта, карусель на первом треке. Смена плейлиста
+  через шестерёнку вкладка «Треки» подхватывается опросом getSounds.
   Панель плеера при body.view-carousel — стеклянная «таблетка»
   (bottom:24px по центру, width:min(900px, calc(100vw - 48px)),
   border-radius:999px); #carousel-screen имеет padding --car-top/

@@ -1,5 +1,35 @@
 # STATUS.md — XSOUND
 
+## Готово (карусель: строка выбора плейлиста над панелью плеера)
+
+- **carousel.js**: новая строка выбора плейлиста #carousel-pickerbar
+  (строится в buildDom, добавляется в body). Видна только при
+  body.view-carousel + body.carousel-picker (класс ставит syncPicker(),
+  когда вид активен и sounds пуст; снимается watchBodyClass при уходе
+  из вида). Расположение: position:fixed; left:50%;
+  transform:translateX(-50%); width:min(900px, 100vw - 48px);
+  bottom задаёт positionPicker() — на 16px выше панели плеера.
+  Содержимое: ряд кнопок сохранённых плейлистов (XSPlaylists.list(),
+  текст — title/url через textContent) с горизонтальной прокруткой
+  (wheel → scrollLeft), кнопка «+ Добавить» показывает поле ссылки +
+  «Загрузить» (buildAddForm); если плейлистов нет — поле видно сразу.
+  Клик по плейлисту → startLoad(): существующая XSPlaylists.load(url)
+  (без автопроизведения), статус «Загружаю…», таймаут 15 с →
+  «Не удалось загрузить» и возврат выбора; треки пришли (syncList)
+  → строка скрывается, карусель на первом треке. Смена плейлиста через
+  шестерёнку/«Треки» подхватывается тем же опросом getSounds.
+  buildAddForm теперь тоже идёт через startLoad (статус и таймаут).
+- **carousel.css**: стили #carousel-pickerbar (стеклянная, цвета из
+  переменных темы --glass/--glass-border/--glass-shadow),
+  .carousel-picker-row (ряд с overflow-x:auto, полоса скрыта),
+  .carousel-pl-btn, .carousel-picker-status,
+  .carousel-picker-addform; показ — только под
+  body.view-carousel.carousel-picker.
+- home.js, player.js — не изменялись (используются существующие
+  XSPlaylists.list/load и XSound API). Воспроизведение и другие виды
+  не тронуты.
+- STATUS.md, MAP.md — обновлены.
+
 ## Готово (карусель: окно караоке #lyrics сверху по центру, карусель по центру окна)
 
 - **carousel.css**: 1) Убраны сдвиг вбок и уменьшение при наличии

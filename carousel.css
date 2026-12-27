@@ -237,6 +237,94 @@ body[data-theme] #carousel-bg {
   width: min(520px, 90vw);
 }
 
+/* ---------- строка выбора плейлиста над панелью плеера ---------- */
+/* Показана только при body.view-carousel и пока плейлист не загружен
+   (класс body.carousel-picker ставит carousel.js). bottom задаёт JS —
+   на 16px выше панели плеера. Стеклянная, цвета из переменных темы. */
+
+#carousel-pickerbar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(900px, calc(100vw - 48px));
+  box-sizing: border-box;
+  z-index: 12; /* как панель плеера при view-carousel */
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 999px;
+}
+
+body.view-carousel.carousel-picker #carousel-pickerbar {
+  display: flex;
+}
+
+/* Ряд кнопок: один ряд, горизонтальная прокрутка (колесо — carousel.js). */
+.carousel-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.carousel-picker-row::-webkit-scrollbar {
+  display: none;
+}
+
+.carousel-picker-row[hidden] {
+  display: none;
+}
+
+.carousel-pl-btn {
+  flex: none;
+  white-space: nowrap;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.carousel-pl-btn:hover {
+  background: rgba(var(--accent-rgb), 0.18);
+}
+
+.carousel-pl-btn--add {
+  color: var(--accent);
+}
+
+.carousel-picker-status {
+  flex: none;
+  font-size: 14px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+.carousel-picker-status[hidden] {
+  display: none;
+}
+
+/* Форма ссылки внутри строки выбора — компактная. */
+.carousel-picker-addform {
+  flex: none;
+  width: min(360px, 60vw);
+}
+
+.carousel-picker-addform[hidden] {
+  display: none;
+}
+
 .carousel-add-form input {
   flex: 1;
   min-width: 0;
