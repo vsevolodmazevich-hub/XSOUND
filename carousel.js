@@ -138,7 +138,12 @@
       ? window.XSound.pickCover(sound) : [];
     const m = (window.XSMeta && typeof window.XSMeta.lookup === 'function')
       ? window.XSMeta.lookup(sound && sound.id) : null;
-    if (m && m.cover && list.indexOf(m.cover) === -1) list.unshift(m.cover);
+    if (m && m.cover) {
+      // обложка из кэша /meta тоже проходит через bigArt → -t500x500
+      const big = window.XSound && typeof window.XSound.bigArt === 'function'
+        ? window.XSound.bigArt(String(m.cover)) : String(m.cover);
+      if (list.indexOf(big) === -1) list.unshift(big);
+    }
     return list;
   }
 

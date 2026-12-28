@@ -5,21 +5,21 @@
 // При body.main-osu скрыт #home-screen и показывается #osu-screen: треки
 // текущего плейлиста вертикальной «лесенкой» в правой части окна (ширина 60%).
 //
-// Геометрия: target — целевая позиция (в целых треках), pos — дробная
-// позиция прокрутки. В requestAnimationFrame: pos += (target - pos) * 0.12,
-// пока pos не сравняется с target. Колесо суммирует e.deltaY: каждые 100
-// единиц — один щелчок, target меняется на 1. Если щелчки идут чаще чем
-// раз в 80 мс — копируется boost: через 150 мс после последнего щелчка
-// добавляется ещё 1-4 трека в ту же сторону. Одиночный щелчок = ровно
-// 1 трек. target не выходит за границы списка [0, sounds.length - 1].
-// d = |i - pos| (дробное): высота строки интерполируется по таблице
-// 130 (d=0), 112 (d=1), 94 (d=2), далее 80 px; отступ слева 0, 32, 64,
-// 96 px. top строки = центр лесенки + знаковое накопленное смещение S(|k|)
+// Геометрия: pos — дробная позиция прокрутки. Колесо задаёт скорость
+// прокрутки с инерцией: velocity += e.deltaY * 0.0022 (|velocity| <= 0.6).
+// Каждый кадр: dt = время кадра / 16.7; pos += velocity * dt;
+// velocity *= 0.92^dt. Когда |velocity| < 0.03 — плавно доводка pos
+// до ближайшего трека: pos += (round(pos) - pos) * 0.12 * dt. pos в
+// границах списка, на краю velocity = 0. Стрелки ↑/↓ двигают target
+// ровно на один трек (та же плавная доводка). d = |i - pos| (дробное):
+// высота строки интерполируется по таблице 170 (d=0), 144 (d=1),
+// 122 (d=2), далее 104 px, все умноженные на k = clamp(innerHeight/900,
+// 0.7, 1.2) (пересчитывается при resize); отступ слева 0, 32, 64, 96 px. top строки = центр лесенки + знаковое накопленное смещение S(|k|)
 // (S — кумулятивная трапеция высот с зазором 2 px; при целых pos совпадает
 // со старой раскладкой). Отрисовываются строки d <= 6 (+1 запас).
 //
-// Управление: колесо мыши (сумма deltaY, boost при частых щелчках);
-// стрелки вверх/вниз двигают target на один трек; клик по строке —
+// Управление: колесо мыши (инерция velocity); стрелки вверх/вниз двигают
+// ровно на один трек; клик по строке —
 // playSoundById и плавная доводка pos до i. Вся отрисовка текста — через
 // textContent. Логика плеера не меняется: только чтение window.XSound.
 //
@@ -33,9 +33,9 @@
 (function () {
   'use strict';
 
-  const WHEEL_CLICK_UNITS = 100;  // 100 единиц e.deltaY — один щелчок = 1 трек
-  const BOOST_GAP_MS = 80;        // щелчки чаще этого интервала дают boost
-  const BOOST_DELAY_MS = 150;     // boost применяется через 150 мс после щелчка
+  const WHEEL_VELOCITY = 0.0022;  // velocity += e.deltaY * WHEEL_VELOCITY
+  const MAX_VELOCITY = 0.6;        // |velocity| не больше этого значения
+  const SNAP_VELOCITY = 0.03;      // ниже — плавно доводим pos до трека
   const MAX_D = 6;                // рисуем строки, у которых d <= 6
   const GAP = 2;                  // зазор между строками, px
   const POLL_MS = 1500;           // опрос списка треков, пока вид активен
@@ -43,9 +43,9 @@
   const META_PARALLEL = 2;        // не больше META_PARALLEL запросов /meta одновременно
   const META_429_WAIT = 30000;   // при 429 подождать 30 секунд
   const META_ERR_WAIT = 60000;   // при прочей ошибке не повторять сразу (60 с)
-  const HEIGHTS = [130, 112, 94]; // высота строки по d (d >= 3 — 80)
+  const HEIGHTS = [170, 144, 122]; // высота строки по d (d >= 3 — HEIGHT_FAR)
   const LEFTS = [0, 32, 64];      // отступ слева по d (d >= 3 — 96)
-  const HEIGHT_FAR = 80;
+  const HEIGHT_FAR = 104;
   const LEFT_FAR = 96;
 
   let sounds = [];      // список треков текущего плейлиста виджета
@@ -53,11 +53,10 @@
   let target = 0;        // целевая позиция (в треках) — прокрутка идёт к ней
   let rafId = null;      // id requestAnimationFrame-цикла (null — выключен)
   let listSig = '';     // подпись списка — перерисовка при смене треков
-  let wheelAcc = 0;      // накопленная сумма e.deltaY (каждые 100 — щелчок)
-  let boostCount = 0;    // щелчков подряд чаще 80 мс — накоплен boost
-  let boostDir = 0;      // направление boost
-  let lastWheel = 0;     // момент последнего щелчка колеса
-  let boostTimer = null; // отложенный boost
+  let velocity = 0;       // скорость прокрутки (в треках за кадр 16.7 мс)
+  let settling = false;   // идёт плавная доводка pos до целого трека
+  let lastFrame = 0;      // момент предыдущего кадра rAF (для dt)
+  let layoutK = 1;        // масштаб высот плиток: clamp(innerHeight/900, 0.7, 1.2)
   let pollTimer = null;
   let metaPollTimer = null;
   let playlistUrl = '';  // ссылка текущего плейлиста (для кэша метаданных)
@@ -102,22 +101,25 @@
     const f = t - i;
     return table[i] + (table[i + 1] - table[i]) * f;
   }
-  function heightOf(d) { return tableAt(HEIGHTS, HEIGHT_FAR, d); }
+  function heightOf(d) { return tableAt(HEIGHTS, HEIGHT_FAR, d) * layoutK; }
   function leftOf(d) { return tableAt(LEFTS, LEFT_FAR, d); }
 
   // S(k) — накопленное смещение k строк от центра: кумулятивная
-  // трапеция (heightAt + GAP) по k. При целых k воспроизводит старую
-  // раскладку computeTops (проверено: T[±1] = ±(130/2 + 56 + 2) и т.д.).
-  const Snode = [0]; // Snode[k] = S(k) для целых k = 0..MAX_D+1
-  for (let k = 1; k <= MAX_D + 1; k++) {
-    Snode[k] = Snode[k - 1] + (heightOf(k - 1) + heightOf(k)) / 2 + GAP;
+  // трапеция (heightAt + GAP) по k. Пересчитывается при смене layoutK
+  // (resize окна).
+  let Snode = [0]; // Snode[k] = S(k) для целых k = 0..MAX_D+1
+  function rebuildSnode() {
+    Snode = [0];
+    for (let k = 1; k <= MAX_D + 1; k++) {
+      Snode[k] = Snode[k - 1] + (heightOf(k - 1) + heightOf(k)) / 2 + GAP;
+    }
   }
   function Sfrac(t) {
     if (t <= 0) return 0;
     const i = Math.floor(t);
     if (i >= Snode.length - 1) {
       // За пределами таблицы высота постоянна (HEIGHT_FAR): S линейна.
-      return Snode[Snode.length - 1] + (HEIGHT_FAR + GAP) * (t - (Snode.length - 1));
+      return Snode[Snode.length - 1] + (HEIGHT_FAR * layoutK + GAP) * (t - (Snode.length - 1));
     }
     const f = t - i;
     return Snode[i] + (heightOf(i) + heightOf(t)) / 2 * f + GAP * f;
@@ -315,7 +317,12 @@
     bg.className = 'osu-bg';
     bg.setAttribute('aria-hidden', 'true');
     let candidates = coverCandidates(sound);
-    if (meta.cover && candidates.indexOf(meta.cover) === -1) candidates = [meta.cover].concat(candidates);
+    if (meta.cover) {
+      // обложка из кэша /meta тоже проходит через bigArt → -t500x500
+      const big = window.XSound && typeof window.XSound.bigArt === 'function'
+        ? window.XSound.bigArt(String(meta.cover)) : String(meta.cover);
+      if (candidates.indexOf(big) === -1) candidates = [big].concat(candidates);
+    }
     const bgImg = makeCoverImg(candidates, () => {
       bg.replaceChildren(notePlaceholder('osu-bg-ph'));
     });
@@ -576,7 +583,8 @@
       if (m.artist && !cur.artist) cur.artist = m.artist;
       if (m.cover && !cur.cover) cur.cover = m.cover;
     }
-    wheelAcc = 0;
+    velocity = 0;
+    settling = false;
     refreshRows();
     centerOnCurrent();
     startMetaPolling();
@@ -599,7 +607,8 @@
     const i = indexOfId(desiredId);
     if (i < 0) return;
     desiredId = null;
-    wheelAcc = 0;
+    velocity = 0;
+    settling = false;
     pos = i;
     target = i;
     position();
@@ -621,7 +630,8 @@
         const id = sounds[cur.index] && sounds[cur.index].id;
         lastTrackId = id == null ? lastTrackId : id;
         desiredId = id == null ? null : id;
-        wheelAcc = 0;
+        velocity = 0;
+        settling = false;
         pos = cur.index;
         target = cur.index;
         position();
@@ -764,7 +774,8 @@
     if (desiredId != null && indexOfId(desiredId) >= 0) {
       lastTrackId = desiredId;
       desiredId = null;
-      wheelAcc = 0;
+      velocity = 0;
+      settling = false;
       pos = indexOfId(lastTrackId);
       target = pos;
     }
@@ -801,31 +812,12 @@
     if (!isActive()) return;
     e.preventDefault(); // страница не прокручивается
     if (e.deltaY === 0) return;
-    // Суммируем deltaY: каждые 100 единиц — один щелчок, target ± 1 за щелчок.
-    wheelAcc += e.deltaY;
-    const clicks = Math.trunc(wheelAcc / WHEEL_CLICK_UNITS);
-    if (clicks === 0) return;
-    wheelAcc -= clicks * WHEEL_CLICK_UNITS;
-    const dir = clicks > 0 ? 1 : -1;
-    const now = Date.now();
-    // Щелчки чаще чем раз в 80 мс — копим boost.
-    if (lastWheel && now - lastWheel < BOOST_GAP_MS) boostCount += Math.abs(clicks);
-    lastWheel = now;
-    boostDir = dir;
-    target = clampTarget(target + clicks);
-    // Через 150 мс после последнего щелчка добавим ещё 1-4 трека.
-    if (boostTimer) clearTimeout(boostTimer);
-    boostTimer = setTimeout(applyBoost, BOOST_DELAY_MS);
-    ensureLoop();
-  }
-
-  function applyBoost() {
-    boostTimer = null;
-    if (boostCount > 0 && isActive()) {
-      const extra = 1 + Math.floor(Math.random() * 4); // 1-4 трека
-      target = clampTarget(target + boostDir * extra);
-    }
-    boostCount = 0;
+    // Инерция: скорость растёт от deltaY, не больше MAX_VELOCITY по модулю.
+    velocity += e.deltaY * WHEEL_VELOCITY;
+    if (velocity > MAX_VELOCITY) velocity = MAX_VELOCITY;
+    if (velocity < -MAX_VELOCITY) velocity = -MAX_VELOCITY;
+    target = null; // колесо отменяет доводку к target (стрелки)
+    settling = false;
     ensureLoop();
   }
 
@@ -838,8 +830,11 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (document.body.classList.contains('panel-open')) return;
     e.preventDefault();
-    // Стрелка двигает target ровно на один трек.
-    target = clampTarget(target + (e.key === 'ArrowDown' ? 1 : -1));
+    // Стрелка двигает ровно на один трек — плавно, как и инерция.
+    const base = target != null ? Math.round(target) : Math.round(pos);
+    target = clampTarget(base + (e.key === 'ArrowDown' ? 1 : -1));
+    velocity = 0;
+    settling = false;
     ensureLoop();
   }
 
@@ -849,20 +844,48 @@
     if (rafId == null) rafId = requestAnimationFrame(tick);
   }
 
-  function tick() {
+  function tick(now) {
     rafId = null;
     if (!isActive()) {
       pos = Math.max(0, Math.min(Math.max(0, sounds.length - 1), Math.round(pos)));
-      target = pos;
+      target = null;
+      velocity = 0;
+      settling = false;
+      lastFrame = 0;
       position();
       return;
     }
 
-    target = clampTarget(target);
-    pos += (target - pos) * 0.12;
-    if (Math.abs(target - pos) < 0.001) pos = target;
+    // dt = время кадра / 16.7 (нормируем к 60 кадрам/с).
+    const dt = lastFrame ? Math.min((now - lastFrame) / 16.7, 4) : 1;
+    lastFrame = now;
+    const maxPos = Math.max(0, sounds.length - 1);
+    let keep = false;
+
+    if (target != null) {
+      // Доводка к целевому треку (стрелки): та же плавность 0.12/кадр.
+      pos += (target - pos) * 0.12 * dt;
+      if (Math.abs(target - pos) < 0.001) { pos = target; target = null; }
+      else keep = true;
+    } else if (velocity !== 0 || settling) {
+      pos += velocity * dt;
+      velocity *= Math.pow(0.92, dt);
+      if (pos <= 0) { pos = 0; velocity = 0; settling = false; }
+      else if (pos >= maxPos) { pos = maxPos; velocity = 0; settling = false; }
+      if (Math.abs(velocity) < SNAP_VELOCITY) settling = true;
+      if (settling) {
+        // Плавно доводим pos до ближайшего трека.
+        const r = Math.max(0, Math.min(maxPos, Math.round(pos)));
+        pos += (r - pos) * 0.12 * dt;
+        if (Math.abs(r - pos) < 0.001) { pos = r; velocity = 0; settling = false; }
+        else keep = true;
+      } else if (velocity !== 0) {
+        keep = true;
+      }
+    }
     position();
-    if (pos !== target) ensureLoop();
+    if (keep) ensureLoop();
+    else lastFrame = 0;
   }
 
   // Смена вида (body.main-osu) запускает/останавливает опрос списка;
@@ -956,12 +979,25 @@
     document.body.appendChild(els.screen);
   }
 
+  // Resize окна: пересчёт масштаба плиток k = clamp(innerHeight/900,
+  // 0.7, 1.2), таблицы высот S и CSS-переменной --osu-k (шрифты).
+  function onResize() {
+    const k = Math.min(1.2, Math.max(0.7, window.innerHeight / 900));
+    if (k !== layoutK) {
+      layoutK = k;
+      rebuildSnode();
+      document.documentElement.style.setProperty('--osu-k', String(k));
+    }
+    if (isActive()) position();
+  }
+
   function init() {
     buildDom();
     els.screen.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKeydown);
     document.addEventListener('xsound:track', onTrackEvent);
-    window.addEventListener('resize', () => { if (isActive()) position(); });
+    window.addEventListener('resize', onResize);
+    onResize(); // начальный масштаб плиток и --osu-k
     watchBodyClass();
     if (isActive()) startPolling();
   }

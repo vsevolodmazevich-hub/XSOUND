@@ -1,5 +1,110 @@
 # STATUS.md — XSOUND
 
+## Готово (вид «Осу»: крупные плитки с масштабом, инерция колеса)
+
+- **osu.js**: высоты плиток по d = 170/144/122/104 px (d≥3), умноженные
+  на k = clamp(window.innerHeight/900, 0.7, 1.2); k пересчитывается при
+  resize (onResize: пересчёт таблицы S и CSS-переменной --osu-k).
+  Колесо: velocity += e.deltaY * 0.0022, |velocity| ≤ 0.6; каждый кадр
+  dt = время кадра/16.7, pos += velocity*dt, velocity *= 0.92^dt; при
+  |velocity| < 0.03 — плавно доводка pos до ближайшего трека
+  (pos += (round(pos)−pos)*0.12*dt); pos в границах списка, на краю
+  velocity = 0. Старые счётчики щелчков/boost удалены. Стрелки ↑/↓ —
+  target ровно ±1 трек (доводка 0.12*dt). Воспроизведение не менялось.
+- **osu.css**: .osu-title/.osu-artist масштабируются через
+  calc(Npx * var(--osu-k, 1)); обложка .osu-cover уже следовала за
+  высотой строки (calc(100% − 20px)).
+- MAP.md обновлён.
+
+## Готово (вид «Осу» в маленьком окне: панель, полоса, обложка, лесенка)
+
+- **osu.css**: в конец добавлен @media (max-width:1250px) для
+  body.view-osu: панель плеера .row.controls — fixed, left/right:16px,
+  bottom:16px, width:auto, transform:none (фон не уже кнопок, шестерёнка
+  не вылезает); #seek flex:1 min-width:60px, #volume width:80px,
+  кнопки flex-shrink:0; #osu-plbar — left:16px, bottom:108px,
+  width:calc(40vw - 32px), min-width:220px; обложка .osu-now-cover
+  ограничена min(100%, calc(100vh - 220px)) — не заезжает на полосу
+  плейлистов; #osu-ladder bottom:100px — лесенка заканчивается выше
+  панели. Отдельный @media (max-height:600px) скрывает подпись
+  .osu-now-info под обложкой, когда не помещается по высоте.
+- osu.js, логика воспроизведения, другие виды не менялись.
+- MAP.md обновлён.
+
+## Готово (звук «Манта»: assets/manta.mp3)
+
+- **assets/manta.mp3** (новый): копия assets/dota2-manta.mp3 — файл
+  manta.mp3 отсутствовал, кнопка всегда играла сгенерированный Web Audio.
+- **settings.js** playManta(): new Audio('/assets/manta.mp3')
+  (абсолютный путь), при каждом клике currentTime = 0 → с начала;
+  при ошибке загрузки/проигрывания — console.error с причиной и только
+  тогда Web Audio-фолбэк. Два звука одновременно не играют.
+- Сервер (main.js) уже отдавал .mp3 как audio/mpeg и разрешал
+  /assets/manta.mp3 в белом списке — правок не потребовалось.
+
+## Готово (кнопка «Манта»: боковые копии окна)
+
+- **preload.js** (новый): contextIsolation сохранён; единственная
+  функция `window.xsound.toggleManta()` — ipcRenderer.send('manta:toggle').
+  Подключён в webPreferences главного окна.
+- **manta-copy.html** (новый): страница копии — img на весь экран,
+  CSS filter (sepia+hue-rotate 170deg) даёт синий оттенок, opacity 0.85;
+  `window.__mantaFrame(url)` подставляет data-URL кадра.
+- **main.js**: ipcMain.on('manta:toggle', toggleManta). При включении:
+  если по бокам нет места (ширина главного + 2×280px > рабочей области
+  экрана) — временный выход из полного экрана и уменьшение главного окна
+  до (ширина экрана − 560px); создаются два безрамочных окна по 280px
+  слева и справа (focusable:false, setIgnoreMouseEvents(true),
+  skipTaskbar) — не активируются, клики игнорируют. setInterval каждые
+  200 мс: mainWindow.webContents.capturePage() → toDataURL →
+  executeJavaScript в каждую копию; копии следуют за главным окном.
+  Через 20 с или повторным нажатием — stopManta: закрыть копии, остановить
+  таймер, вернуть прежний размер (или полный экран). Копии закрываются
+  вместе с главным окном (win.on('closed')).
+- **settings.js**: клик по #manta-btn, кроме playManta(), вызывает
+  window.xsound.toggleManta() (с проверкой наличия).
+- STATUS.md, MAP.md — обновлены.
+
+## Готово (кнопка «Манта» в настройках)
+
+- **index.html**: в #panel-settings добавлена секция #manta-section с
+  кнопкой #manta-btn («Манта») и иконкой #manta-icon (src
+  assets/manta.png, hidden до load/error).
+- **settings.js**: initManta() показывает секцию; при error иконки
+  (файла нет) подставляется своя SVG-иконка (три одинаковых силуэта
+  манта, цвет = текущий --accent). Клик — playManta(): отдельный
+  Audio('assets/manta.mp3'); при ошибке загрузки — короткий звук
+  Web Audio (осциллятор 220→880 Гц, ~0.4 с). Воспроизведение
+  (player.js/osu/carousel) не тронуто.
+- **main.js**: MIME_TYPES дополнен '.mp3': 'audio/mpeg'; для путей
+  /assets/* отдаются только /assets/manta.png и /assets/manta.mp3
+  (белый список ASSETS_ALLOWED), остальные пути /assets/* — 403.
+- **style.css**: стили .manta-btn (как .theme-btn) и .manta-btn img.
+- STATUS.md, MAP.md — обновлены.
+
+## Готово (пиксельные обложки: единая bigArt → -t500x500)
+
+- **player.js**: новая функция `bigArt(url)` — в ссылках sndcdn.com
+  заменяет суффикс перед расширением (-large, -badge, -small, -tiny,
+  -crop, -mini, любой -tNNNxNNN) на -t500x500; не-sndcdn и пустые —
+  без изменений. Экспортируется как `XSound.bigArt`. `coverCandidates`
+  теперь строит кандидатов через bigArt (не только «-large»). Диагностика
+  играющего трека: console.log('[XSOUND] cover URL: …') и naturalWidth
+  (после load, либо error → console.warn).
+- **home.js**: #mini-art (мини-обложка плеера) берёт src через
+  `XSound.bigArt`, при img.onerror — откат на исходный URL.
+- **osu.js / carousel.js**: обложки из кэша /meta (XSMeta.lookup) тоже
+  проходят через bigArt перед подстановкой в кандидатов.
+- Старые ссылки из localStorage (xsound.playlists.cover,
+  xsound.recent[].artwork, xsound.meta.byId) при отрисовке идут через
+  coverCandidates → bigArt — миграция не нужна.
+- **carousel.css**: у .carousel-row убран will-change (растеризация
+  слоя мылила обложку). scale в layout() = 1 - min(|d|,3)*0.12 —
+  никогда больше 1, центральная карточка в натуральную величину
+  (var(--car-row), img width/height 100% object-fit:cover), боковые
+  только уменьшаются.
+- STATUS.md, MAP.md — обновлены.
+
 ## Готово (баг: после смены вида в «Осу»/«Карусели» выбран другой трек)
 
 - **player.js**: новый публичный метод `XSound.getCurrentTrack(cb)` —

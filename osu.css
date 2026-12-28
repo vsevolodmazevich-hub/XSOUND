@@ -235,7 +235,7 @@ body:not(.view-osu) #osu-plbar {
 }
 
 .osu-title {
-  font-size: 22px;
+  font-size: calc(22px * var(--osu-k, 1));
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--text, #f2f2f5);
@@ -245,7 +245,7 @@ body:not(.view-osu) #osu-plbar {
 }
 
 .osu-artist {
-  font-size: 14px;
+  font-size: calc(14px * var(--osu-k, 1));
   color: var(--muted, #8a8a94);
   white-space: nowrap;
   overflow: hidden;
@@ -414,4 +414,62 @@ body.view-osu #osu-pllist {
 
 body.view-osu #osu-pllist[hidden] {
   display: none;
+}
+
+/* ---------- маленькое окно (ширина ≤ 1250 px), вид «Осу» ---------- */
+
+/* Панель плеера во всю ширину окна: фон панели не уже кнопок,
+   шестерёнка не вылезает наружу. */
+@media (max-width: 1250px) {
+  body.view-osu .row.controls {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
+    transform: none;
+  }
+
+  /* Перемотка растянута на свободную ширину, громкость фиксирована,
+     кнопки не сжимаются. */
+  body.view-osu .row.controls #seek {
+    flex: 1;
+    min-width: 60px;
+  }
+
+  body.view-osu .row.controls #volume {
+    width: 80px;
+  }
+
+  body.view-osu .row.controls button {
+    flex-shrink: 0;
+  }
+
+  /* Полоса плейлистов — над панелью плеера. */
+  body.view-osu #osu-plbar {
+    left: 16px;
+    bottom: 108px;
+    width: calc(40vw - 32px);
+    min-width: 220px;
+  }
+
+  /* Обложка слева уменьшается и не заезжает на полосу плейлистов:
+     её сторона ограничена высотой над полосой (верх полосы — на
+     100vh - 156 от верха окна; сверху отступ 24 px и зазор 10 px). */
+  body.view-osu .osu-now-cover {
+    width: min(100%, calc(100vh - 220px));
+  }
+
+  /* Лесенка заканчивается выше панели плеера. */
+  body.view-osu #osu-ladder {
+    bottom: 100px;
+  }
+}
+
+/* Очень низкое окно: подпись под обложкой не помещается по высоте —
+   скрываем её, обложка остаётся. */
+@media (max-height: 600px) {
+  body.view-osu .osu-now-info {
+    display: none;
+  }
 }

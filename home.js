@@ -306,7 +306,14 @@
       els.miniTitle.textContent = detail.title || 'Без названия';
       els.miniArtist.textContent = detail.artist || '';
       if (detail.artwork) {
-        els.miniArt.setAttribute('src', detail.artwork);
+        // большая обложка: единая bigArt из player.js (суффикс → -t500x500)
+        const big = window.XSound && typeof window.XSound.bigArt === 'function'
+          ? window.XSound.bigArt(detail.artwork) : detail.artwork;
+        els.miniArt.onerror = function () {
+          els.miniArt.onerror = null;
+          els.miniArt.setAttribute('src', detail.artwork);
+        };
+        els.miniArt.setAttribute('src', big);
         els.miniArt.classList.add('has-art');
       } else {
         els.miniArt.removeAttribute('src');

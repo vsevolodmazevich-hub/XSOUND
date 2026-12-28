@@ -99,7 +99,8 @@ body.main-carousel #home-screen {
   height: var(--car-row);
   cursor: pointer;
   transform-style: preserve-3d;
-  will-change: transform, filter, opacity;
+  /* will-change:transform у карточек мылит обложки (растеризация слоя) — убрано.
+     scale в layout() = 1 - min(|d|,3)*0.12, т.е. никогда больше 1. */
 }
 
 .carousel-row img {

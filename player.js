@@ -135,9 +135,25 @@
 
   // ---------- состояние UI ----------
 
+  // Одна функция большой обложки: в ссылках sndcdn.com заменяет суффикс
+  // перед расширением (-large, -t67x67, -t120x120, -t300x300, -badge,
+  // -small, -tiny, -crop, -mini) на -t500x500. Не-sndcdn и пустые — как есть.
+  // Старые ссылки из localStorage тоже проходят через неё.
+  function bigArt(url) {
+    if (typeof url !== 'string') return '';
+    const base = url.trim();
+    if (!base || !/sndcdn\.com/i.test(base)) return base;
+    const replaced = base.replace(
+      /-(large|badge|small|tiny|crop|mini|t\d+x\d+)(\.[a-z0-9]+)(\?.*)?$/i,
+      '-t500x500$2$3'
+    );
+    return replaced || base;
+  }
+
   // Единый выбор обложки (используется и в home.js через window.XSound.pickCover):
   // artwork_url трека, иначе user.avatar_url автора, иначе пусто (значит «нота»).
-  // Возвращает кандидатов: вариант -t500x500 первым, затем исходный URL.
+  // Возвращает кандидатов: вариант -t500x500 первым, затем исходный URL
+  // (img.onerror идёт по цепочке — исходный URL — запасной).
   // Принимает объект sound или готовую строку-ссылку.
   function coverCandidates(src) {
     let base = '';
@@ -148,9 +164,9 @@
       else if (src.user && src.user.avatar_url) base = String(src.user.avatar_url).trim();
     }
     if (!base) return [];
-    const small = base.replace('-large', '-t500x500');
+    const big = bigArt(base);
     const list = [];
-    if (small !== base) list.push(small);
+    if (big !== base) list.push(big);
     list.push(base);
     return list;
   }
@@ -206,6 +222,20 @@
           // при img.onerror — исходный URL (кандидат №2)
           els.cover.onerror = () => { if (candidates.length > 1) els.cover.src = candidates[1]; };
           els.cover.setAttribute('src', art);
+        }
+        // Диагностика играющего трека: итоговый URL и натуральная ширина.
+        console.log('[XSOUND] cover URL:', art);
+        if (els.cover.complete && els.cover.naturalWidth) {
+          console.log('[XSOUND] naturalWidth:', els.cover.naturalWidth);
+        } else {
+          els.cover.addEventListener('load', function onCoverLoad() {
+            els.cover.removeEventListener('load', onCoverLoad);
+            console.log('[XSOUND] naturalWidth:', els.cover.naturalWidth);
+          });
+          els.cover.addEventListener('error', function onCoverErr() {
+            els.cover.removeEventListener('error', onCoverErr);
+            console.warn('[XSOUND] cover load error:', els.cover.src);
+          });
         }
         els.cover.classList.add('has-art');
         // Фон: сначала вариант -t500x500, если не грузится — исходный URL.
@@ -536,7 +566,7 @@
     }, 300);
   }
 
-  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget, pickCover: coverCandidates, getCurrentTrack: getCurrentTrack };
+  window.XSound = { loadPlaylist: loadPlaylist, playSoundById: playSoundById, getSounds: getSounds, pauseWidget: pauseWidget, pickCover: coverCandidates, bigArt: bigArt, getCurrentTrack: getCurrentTrack };
 
   function init() {
     wireControls();

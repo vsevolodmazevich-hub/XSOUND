@@ -234,6 +234,94 @@
     });
   }
 
+  // ---------- кнопка «Манта» ----------
+
+  // Силуэт манта (один путь) — для SVG-фолбэка иконки, если нет assets/manta.png.
+  const MANTA_PATH = 'M12 6c3-3 8-3 10 0-2 1-4 2-5 4l-5 8-5-8c-1-2-3-3-5-4 2-3 7-3 10 0z';
+
+  function mantaSvgDataUri() {
+    // SVG в <img> изолирован от CSS страницы, цвет вшиваем прямо в разметку.
+    let fill = '#ff5500';
+    try {
+      const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+      if (v) fill = v;
+    } catch (_) { /* фолбэк */ }
+    const shapes = [0, 1, 2].map((i) =>
+      '<path d="' + MANTA_PATH + '" fill="' + fill + '" transform="translate(' + (i * 10) + ',0) scale(0.62)"/>').join('');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 24">' + shapes + '</svg>';
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  }
+
+  function initManta() {
+    const section = document.getElementById('manta-section');
+    const btn = document.getElementById('manta-btn');
+    const icon = document.getElementById('manta-icon');
+    if (!section || !btn) return;
+    section.hidden = false;
+    if (icon) {
+      // Если assets/manta.png нет — подставляем свою SVG-иконку (три силуэта).
+      icon.addEventListener('error', function () {
+        icon.src = mantaSvgDataUri();
+        icon.hidden = false;
+      });
+      icon.addEventListener('load', function () { icon.hidden = false; });
+    }
+    btn.addEventListener('click', function () {
+      playManta();
+      // Боковые копии окна (main.js: «Манта») — если preload подключён.
+      if (window.xsound && typeof window.xsound.toggleManta === 'function') {
+        window.xsound.toggleManta();
+      }
+    });
+  }
+
+  // Отдельный Audio для /assets/manta.mp3; при ошибке загрузки — короткий
+  // звук Web Audio. Два звука одновременно не играют.
+  let mantaAudio = null;
+  let mantaCtx = null;
+
+  function playMantaWebAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!mantaCtx) mantaCtx = new Ctx();
+      const ctx = mantaCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, t);
+      osc.frequency.exponentialRampToValueAtTime(880, t + 0.12);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    } catch (_) { /* аудио недоступно */ }
+  }
+
+  function playManta() {
+    // Каждый клик — заново с начала:currentTime = 0 перед play().
+    if (!mantaAudio) {
+      mantaAudio = new Audio('/assets/manta.mp3');
+      mantaAudio.addEventListener('error', function () {
+        const err = mantaAudio && mantaAudio.error;
+        console.error('[XSOUND] manta.mp3 загрузить не удалось:',
+          err ? 'code=' + err.code + ' ' + err.message : 'неизвестная ошибка');
+        mantaAudio = null;
+        playMantaWebAudio();
+      });
+    }
+    mantaAudio.currentTime = 0;
+    const p = mantaAudio.play();
+    if (p && p.catch) p.catch(function (err) {
+      console.error('[XSOUND] manta.mp3 не проиграть:', err && err.message);
+      playMantaWebAudio();
+    });
+  }
+
   // ---------- боковая панель: вкладки «Треки» и «Настройки» ----------
 
   const PANEL_TAB_KEY = 'xsound.panelTab';
@@ -363,6 +451,7 @@
     document.body.classList.toggle('main-osu', mainView === 'osu');
     document.body.classList.toggle('main-carousel', mainView === 'carousel');
     wire();
+    initManta();
     syncThemeButtons();
     syncViewButtons();
     const toggle = document.getElementById('art-colors-toggle');
